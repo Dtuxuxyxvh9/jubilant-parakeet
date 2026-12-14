@@ -57,10 +57,69 @@ const categoryInfo = {
     'Voice': {
         emoji: `${emoji.volup}`,
         description: 'Shows voice commands'
+    },
+    'Fun': {
+        emoji: '🎮',
+        description: 'Shows fun & action commands'
     }
 };
 
-const categoryOrder = ['Information', 'Music', 'Favourite', 'Config', 'Moderation', 'Automod', 'Voice', 'Utility', 'Giveaway', 'Filters', 'Tracker'];
+const categoryOrder = ['Information', 'Music', 'Favourite', 'Config', 'Moderation', 'Automod', 'Voice', 'Utility', 'Fun', 'Giveaway', 'Filters', 'Tracker'];
+
+function getCategoryCommands(commandsPath, category) {
+    const categoryPath = path.join(commandsPath, category);
+    const commandFiles = fs.readdirSync(categoryPath).filter(file => file.endsWith('.js'));
+    const list = [];
+
+    for (const file of commandFiles) {
+        const filePath = path.join(categoryPath, file);
+        try {
+            const command = require(filePath);
+            if (command.name && command.description) {
+                list.push({
+                    name: command.name,
+                    description: command.description,
+                    emoji: command.emoji
+                });
+
+                if (command.subCommands && Array.isArray(command.subCommands)) {
+                    command.subCommands.forEach(sub => {
+                        list.push({
+                            name: `${command.name} ${sub}`,
+                            isSub: true
+                        });
+                    });
+                }
+            }
+        } catch (error) {
+            console.error(`Error loading command at ${filePath}:`, error);
+        }
+    }
+
+    return list;
+}
+
+function buildCategoryView({ category, commandsList, requesterName, serverPrefix, checkEmoji, extraRow }) {
+    const categoryHeader = new TextDisplayBuilder()
+        .setContent(`### ${checkEmoji} ${category} Commands [${commandsList.length}]\n-# Requested by ${requesterName} • <t:${Math.floor(Date.now() / 1000)}:t>`);
+
+    const commandsText = commandsList.length > 0
+        ? commandsList.map(cmd => `\`${cmd.name}\``).join(' , ')
+        : 'No commands found';
+
+    const categoryContainer = new ContainerBuilder()
+        .addTextDisplayComponents(categoryHeader)
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(commandsText))
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# use \`${serverPrefix}help <cmd name>\` to get more details`));
+
+    if (extraRow) {
+        categoryContainer.addActionRowComponents(extraRow);
+    }
+
+    return categoryContainer;
+}
 
 module.exports = {
     name: 'help',
@@ -152,6 +211,29 @@ module.exports = {
             }
 
             if (!foundCommand) {
+                const searchCategory = commandName.trim().toLowerCase();
+                const matchedCategory = allCategories.find(cat => cat.toLowerCase() === searchCategory);
+                if (matchedCategory) {
+                    let serverPrefix = config.prefix || '.';
+                    try {
+                        const prefixData = client.db.prefixes.get(interaction.guild.id);
+                        if (prefixData && prefixData.prefix) serverPrefix = prefixData.prefix;
+                    } catch (err) { }
+
+                    const commandsList = getCategoryCommands(commandsPath, matchedCategory);
+                    const categoryContainer = buildCategoryView({
+                        category: matchedCategory,
+                        commandsList,
+                        requesterName: interaction.user.displayName,
+                        serverPrefix,
+                        checkEmoji: client.emoji.check
+                    });
+                    return interaction.reply({
+                        components: [categoryContainer],
+                        flags: MessageFlags.IsComponentsV2
+                    });
+                }
+
                 const errorDisplay = new TextDisplayBuilder()
                     .setContent(`**${emoji.cross} Command \`${commandName}\` not found.**`);
 
@@ -457,6 +539,29 @@ module.exports = {
             }
 
             if (!foundCommand) {
+                const searchCategory = commandName.trim().toLowerCase();
+                const matchedCategory = allCategories.find(cat => cat.toLowerCase() === searchCategory);
+                if (matchedCategory) {
+                    let serverPrefix = config.prefix || '.';
+                    try {
+                        const prefixData = client.db.prefixes.get(message.guild.id);
+                        if (prefixData && prefixData.prefix) serverPrefix = prefixData.prefix;
+                    } catch (err) { }
+
+                    const commandsList = getCategoryCommands(commandsPath, matchedCategory);
+                    const categoryContainer = buildCategoryView({
+                        category: matchedCategory,
+                        commandsList,
+                        requesterName: message.author.displayName,
+                        serverPrefix,
+                        checkEmoji: emoji.check
+                    });
+                    return message.channel.send({
+                        components: [categoryContainer],
+                        flags: MessageFlags.IsComponentsV2
+                    });
+                }
+
                 const errorDisplay = new TextDisplayBuilder()
                     .setContent(`**${emoji.cross} Command \`${commandName}\` not found.**`);
 

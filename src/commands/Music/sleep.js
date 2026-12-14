@@ -21,9 +21,9 @@ module.exports = {
     botPrams: ["EmbedLinks"],
     dj: true,
     owner: false,
-    player: true,
-    inVoiceChannel: true,
-    sameVoiceChannel: true,
+    player: false,
+    inVoiceChannel: false,
+    sameVoiceChannel: false,
 
     slashOptions: [
         {
@@ -36,6 +36,22 @@ module.exports = {
 
     async slashExecute(interaction, client) {
         const player = client.manager.players.get(interaction.guild.id);
+        if (!player) {
+            const errorDisplay = new TextDisplayBuilder().setContent(`**${client.emoji.warn} There is no player for this guild.**`);
+            const container = new ContainerBuilder().addTextDisplayComponents(errorDisplay);
+            return interaction.reply({ components: [container], flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2 });
+        }
+        if (!interaction.member.voice.channel) {
+            const errorDisplay = new TextDisplayBuilder().setContent(`**${client.emoji.warn} You must be in a voice channel.**`);
+            const container = new ContainerBuilder().addTextDisplayComponents(errorDisplay);
+            return interaction.reply({ components: [container], flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2 });
+        }
+        const botVoiceChannel = interaction.guild.members.me?.voice?.channel;
+        if (botVoiceChannel && interaction.member.voice.channel !== botVoiceChannel) {
+            const errorDisplay = new TextDisplayBuilder().setContent(`**${client.emoji.warn} You must be in the same ${botVoiceChannel.toString()} to use this command.**`);
+            const container = new ContainerBuilder().addTextDisplayComponents(errorDisplay);
+            return interaction.reply({ components: [container], flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2 });
+        }
         if (!player.queue.current) {
             const errorDisplay = new TextDisplayBuilder().setContent(`**${client.emoji.cross} No music playing.**`);
             const container = new ContainerBuilder().addTextDisplayComponents(errorDisplay);
@@ -96,6 +112,41 @@ module.exports = {
 
     async execute(message, args, client, prefix) {
         const player = client.manager.players.get(message.guild.id);
+        const firstArg = args[0]?.toLowerCase();
+        const isMusicSleepArg = firstArg === "cancel" || (firstArg && /^(\d+)(m|h)$/i.test(firstArg));
+        const isMusicContext = Boolean(player && player.queue?.current && message.member.voice.channel);
+
+        if (!isMusicSleepArg && (args.length > 0 || !isMusicContext)) {
+            const funSleep = require("../Fun/sleep");
+            return funSleep.execute(message, args, client, prefix);
+        }
+
+        if (!player) {
+            const errorDisplay = new TextDisplayBuilder()
+                .setContent(`**${client.emoji.warn} There is no music player active in this server.**`);
+            return message.channel.send({
+                components: [new ContainerBuilder().addTextDisplayComponents(errorDisplay)],
+                flags: MessageFlags.IsComponentsV2
+            });
+        }
+
+        if (!message.member.voice.channel) {
+            const errorDisplay = new TextDisplayBuilder()
+                .setContent(`**${client.emoji.warn} You must be in a voice channel to use this command.**`);
+            return message.channel.send({
+                components: [new ContainerBuilder().addTextDisplayComponents(errorDisplay)],
+                flags: MessageFlags.IsComponentsV2
+            });
+        }
+
+        if (message.member.voice.channel.id !== player.voiceId) {
+            const errorDisplay = new TextDisplayBuilder()
+                .setContent(`**${client.emoji.warn} You must be in the same voice channel as me.**`);
+            return message.channel.send({
+                components: [new ContainerBuilder().addTextDisplayComponents(errorDisplay)],
+                flags: MessageFlags.IsComponentsV2
+            });
+        }
 
         if (!player.queue.current) {
             const errorDisplay = new TextDisplayBuilder()
