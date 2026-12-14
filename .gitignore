@@ -1,0 +1,6 @@
+node_modules/
+.npm/
+restored-20261212-184557/
+src/config.json
+database.db*
+*.zip
