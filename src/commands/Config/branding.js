@@ -9,19 +9,67 @@ const {
     TextDisplayBuilder,
     SeparatorBuilder,
     MessageFlags,
-    ComponentType
+    ComponentType,
+    PermissionFlagsBits
 } = require('discord.js');
+
+function checkBrandingAccess(guild, member, user, client) {
+    if (!guild) {
+        return {
+            allowed: false,
+            title: `### ${client.emoji?.cross || '❌'} Server Only`,
+            body: 'Bot branding can only be used inside a server.'
+        };
+    }
+
+    const isBotOwner = Boolean(client.config?.ownerID?.includes(user.id));
+    if (isBotOwner) {
+        return { allowed: true, isBotOwner: true };
+    }
+
+    const isAdmin = Boolean(member?.permissions?.has(PermissionFlagsBits.Administrator));
+    if (!isAdmin) {
+        return {
+            allowed: false,
+            title: `### ${client.emoji?.cross || '❌'} Permission Denied`,
+            body: 'You need the **Administrator** permission to use this command.'
+        };
+    }
+
+    const hasPremium = Boolean(client.db?.premium?.isActive(guild.id));
+    if (!hasPremium) {
+        const supportUrl = client.config?.links?.support;
+        return {
+            allowed: false,
+            title: `### ${client.emoji?.warn || '⚠️'} Premium Required`,
+            body:
+                `**Bot Branding** is a **Premium Server** feature.\n\n` +
+                `This server (\`${guild.id}\`) does not currently have active Premium.\n` +
+                `Ask the bot owner to grant Premium to this server to unlock custom bot avatar, banner, bio, and nickname.` +
+                (supportUrl ? `\n\nNeed Premium? Join our [Support Server](${supportUrl}).` : '')
+        };
+    }
+
+    return { allowed: true, isBotOwner: false };
+}
+
+function buildAccessDeniedContainer(access) {
+    return new ContainerBuilder()
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(access.title))
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(access.body));
+}
 
 module.exports = {
     name: 'branding',
     aliases: ['setprofile', 'botprofile', 'customize'],
-    description: "Customize the bot's server profile (avatar, banner, bio, nickname).",
-    category: 'Owner',
+    description: "Customize the bot's server profile (avatar, banner, bio, nickname). [Premium]",
+    category: 'Config',
     slashOptions: [],
     args: false,
     usage: "",
-    userPerms: [],
-    owner: true,
+    userPerms: ['Administrator'],
+    owner: false,
 
     async slashExecute(interaction, client) {
         const interactionWrapper = {
@@ -47,6 +95,15 @@ module.exports = {
     },
 
     async execute(message, args, client) {
+        const access = checkBrandingAccess(message.guild, message.member, message.author, client);
+        if (!access.allowed) {
+            return message.reply({
+                content: '',
+                components: [buildAccessDeniedContainer(access)],
+                flags: MessageFlags.IsComponentsV2
+            });
+        }
+
         const customizeButton = new ButtonBuilder()
             .setCustomId('open_branding_form')
             .setLabel('Customize Bot Profile')
@@ -102,6 +159,15 @@ module.exports = {
                 return interaction.reply({
                     content: '',
                     components: [errorContainer],
+                    flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
+                });
+            }
+
+            const currentAccess = checkBrandingAccess(interaction.guild, interaction.member, interaction.user, client);
+            if (!currentAccess.allowed) {
+                return interaction.reply({
+                    content: '',
+                    components: [buildAccessDeniedContainer(currentAccess)],
                     flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
                 });
             }
@@ -224,6 +290,18 @@ module.exports = {
 
                     confirmCollector.on('collect', async (btnInteraction) => {
                         if (btnInteraction.customId === 'confirm_branding') {
+                            const confirmAccess = checkBrandingAccess(btnInteraction.guild, btnInteraction.member, btnInteraction.user, client);
+                            if (!confirmAccess.allowed) {
+                                await btnInteraction.update({
+                                    content: '',
+                                    components: [buildAccessDeniedContainer(confirmAccess)],
+                                    flags: MessageFlags.IsComponentsV2
+                                });
+                                collector.stop();
+                                confirmCollector.stop();
+                                return;
+                            }
+
                             try {
                                 const guild = message.guild;
                                 const botMember = guild.members.me;

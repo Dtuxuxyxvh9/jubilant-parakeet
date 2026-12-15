@@ -248,6 +248,15 @@ const tables = [
             heatSettings TEXT DEFAULT '{}',
             punishments TEXT DEFAULT '{}'
         `
+    },
+    {
+        name: 'premium',
+        schema: `
+            guildId TEXT PRIMARY KEY,
+            addedBy TEXT,
+            addedAt TEXT,
+            expiresAt TEXT
+        `
     }
 ];
 
@@ -353,7 +362,8 @@ const indexes = [
     'CREATE INDEX IF NOT EXISTS idx_invite_logs_userId ON invite_logs(userId)',
     'CREATE INDEX IF NOT EXISTS idx_giveaways_guildId ON giveaways(guildId)',
     'CREATE INDEX IF NOT EXISTS idx_giveaways_ended ON giveaways(ended)',
-    'CREATE INDEX IF NOT EXISTS idx_invites_guildId_userId ON invites(guildId, userId)'
+    'CREATE INDEX IF NOT EXISTS idx_invites_guildId_userId ON invites(guildId, userId)',
+    'CREATE INDEX IF NOT EXISTS idx_premium_guildId ON premium(guildId)'
 ];
 
 indexes.forEach(index => {
@@ -922,6 +932,44 @@ managers.automod = {
             });
             db.prepare(`INSERT INTO automod (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...vals);
         }
+    }
+};
+
+managers.premium = {
+    get: (guildId) => {
+        const row = db.prepare('SELECT * FROM premium WHERE guildId = ?').get(guildId);
+        if (!row) return null;
+        if (row.expiresAt && new Date(row.expiresAt) <= new Date()) {
+            db.prepare('DELETE FROM premium WHERE guildId = ?').run(guildId);
+            return null;
+        }
+        return { ...row, isPermanent: !row.expiresAt };
+    },
+    isActive: (guildId) => {
+        return Boolean(managers.premium.get(guildId));
+    },
+    set: (guildId, addedBy = null, expiresAt = null) => {
+        const addedAt = new Date().toISOString();
+        const expiryIso = expiresAt instanceof Date ? expiresAt.toISOString() : (expiresAt || null);
+        db.prepare('INSERT OR REPLACE INTO premium (guildId, addedBy, addedAt, expiresAt) VALUES (?, ?, ?, ?)')
+            .run(guildId, addedBy, addedAt, expiryIso);
+    },
+    delete: (guildId) => {
+        return db.prepare('DELETE FROM premium WHERE guildId = ?').run(guildId);
+    },
+    clear: () => {
+        return db.prepare('DELETE FROM premium').run();
+    },
+    findExpired: (now = new Date().toISOString()) => {
+        return db.prepare('SELECT * FROM premium WHERE expiresAt IS NOT NULL AND expiresAt <= ?').all(now);
+    },
+    getAll: () => {
+        const now = new Date().toISOString();
+        db.prepare('DELETE FROM premium WHERE expiresAt IS NOT NULL AND expiresAt <= ?').run(now);
+        return db.prepare('SELECT * FROM premium ORDER BY addedAt DESC').all().map(row => ({
+            ...row,
+            isPermanent: !row.expiresAt
+        }));
     }
 };
 

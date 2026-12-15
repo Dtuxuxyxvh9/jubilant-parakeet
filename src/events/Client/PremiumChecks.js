@@ -8,6 +8,14 @@ const cleanExpiredPermissions = async (client) => {
   try {
     const now = new Date().toISOString();
 
+    if (client.db.premium) {
+      const expiredPremium = client.db.premium.findExpired(now);
+      for (const entry of expiredPremium) {
+        client.db.premium.delete(entry.guildId);
+        console.log(`[Handler] Removed expired Premium for guild ${entry.guildId}.`);
+      }
+    }
+
     const expiredNoprefix = client.db.noprefix.findExpired(now);
 
     if (expiredNoprefix.length === 0) {
