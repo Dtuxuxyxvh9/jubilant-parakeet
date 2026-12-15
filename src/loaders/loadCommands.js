@@ -10,6 +10,9 @@ module.exports = (client) => {
       .readdirSync(path.join(commandsPath, dir))
       .filter((file) => file.endsWith(".js"));
     for (const file of commandFiles) {
+      if (dir === "Owner" && file === "branding.js" && fs.existsSync(path.join(commandsPath, "Config", "branding.js"))) {
+        continue;
+      }
       const command = require(path.join(commandsPath, dir, file));
 
       client.commands.set(command.name, command);

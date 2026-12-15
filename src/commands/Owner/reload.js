@@ -119,6 +119,9 @@ module.exports = {
 
           const cmdFiles = fs.readdirSync(catPath).filter(f => f.endsWith(".js"));
           for (const file of cmdFiles) {
+            if (category === "Owner" && file === "branding.js" && fs.existsSync(path.join(commandsDir, "Config", "branding.js"))) {
+              continue;
+            }
             const cmdPath = path.join(catPath, file);
             try {
               const resolved = require.resolve(cmdPath);
