@@ -41,9 +41,23 @@ module.exports = {
       const { checkBotRank } = require("../../utils/permissionCheck");
       if (command.rank) {
         const hasRank = await checkBotRank(interaction.user.id, command.rank, client, command.name);
-        if (!hasRank) return;
+        if (!hasRank) {
+          const rankContainer = new ContainerBuilder().addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(`**${client.emoji.cross} You need the \`${command.rank}\` bot rank to use this command.**`)
+          );
+          return interaction.reply({
+            components: [rankContainer],
+            flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+          }).catch(() => { });
+        }
       } else if (command.owner && !client.owners.includes(interaction.user.id)) {
-        return;
+        const ownerContainer = new ContainerBuilder().addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(`**${client.emoji.cross} Only the bot owner can use this command.**`)
+        );
+        return interaction.reply({
+          components: [ownerContainer],
+          flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+        }).catch(() => { });
       }
 
       if (command.botPerms) {

@@ -84,7 +84,8 @@ module.exports = {
                 } else if (interaction.replied) {
                     return await interaction.followUp(options);
                 } else {
-                    return await interaction.reply(options);
+                    await interaction.reply(options);
+                    return await interaction.fetchReply();
                 }
             },
         };
@@ -98,7 +99,6 @@ module.exports = {
         const access = checkBrandingAccess(message.guild, message.member, message.author, client);
         if (!access.allowed) {
             return message.reply({
-                content: '',
                 components: [buildAccessDeniedContainer(access)],
                 flags: MessageFlags.IsComponentsV2
             });
@@ -138,7 +138,6 @@ module.exports = {
             .addTextDisplayComponents(info);
 
         const msg = await message.reply({
-            content: '',
             components: [container, row],
             flags: MessageFlags.IsComponentsV2
         });
@@ -157,7 +156,6 @@ module.exports = {
                     .addTextDisplayComponents(errorDisplay);
 
                 return interaction.reply({
-                    content: '',
                     components: [errorContainer],
                     flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
                 });
@@ -166,7 +164,6 @@ module.exports = {
             const currentAccess = checkBrandingAccess(interaction.guild, interaction.member, interaction.user, client);
             if (!currentAccess.allowed) {
                 return interaction.reply({
-                    content: '',
                     components: [buildAccessDeniedContainer(currentAccess)],
                     flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
                 });
@@ -235,7 +232,6 @@ module.exports = {
                             .addTextDisplayComponents(errorDisplay);
 
                         return modalSubmit.reply({
-                            content: '',
                             components: [errorContainer],
                             flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
                         });
@@ -275,7 +271,6 @@ module.exports = {
                     await modalSubmit.deferUpdate();
 
                     await msg.edit({
-                        content: '',
                         components: [previewContainer, actionRow],
                         flags: MessageFlags.IsComponentsV2
                     });
@@ -293,12 +288,11 @@ module.exports = {
                             const confirmAccess = checkBrandingAccess(btnInteraction.guild, btnInteraction.member, btnInteraction.user, client);
                             if (!confirmAccess.allowed) {
                                 await btnInteraction.update({
-                                    content: '',
                                     components: [buildAccessDeniedContainer(confirmAccess)],
                                     flags: MessageFlags.IsComponentsV2
                                 });
-                                collector.stop();
-                                confirmCollector.stop();
+                                collector.stop('denied');
+                                confirmCollector.stop('denied');
                                 return;
                             }
 
@@ -362,13 +356,12 @@ module.exports = {
                                     .addTextDisplayComponents(successDisplay);
 
                                 await btnInteraction.update({
-                                    content: '',
                                     components: [successContainer],
                                     flags: MessageFlags.IsComponentsV2
                                 });
 
-                                collector.stop();
-                                confirmCollector.stop();
+                                collector.stop('done');
+                                confirmCollector.stop('done');
 
                             } catch (error) {
                                 const errorHeader = new TextDisplayBuilder()
@@ -385,7 +378,6 @@ module.exports = {
                                     .addTextDisplayComponents(errorDisplay);
 
                                 await btnInteraction.update({
-                                    content: '',
                                     components: [errorContainer],
                                     flags: MessageFlags.IsComponentsV2
                                 });
@@ -405,13 +397,12 @@ module.exports = {
                                 .addTextDisplayComponents(cancelDisplay);
 
                             await btnInteraction.update({
-                                content: '',
                                 components: [cancelContainer],
                                 flags: MessageFlags.IsComponentsV2
                             });
 
-                            collector.stop();
-                            confirmCollector.stop();
+                            collector.stop('cancelled');
+                            confirmCollector.stop('cancelled');
                         }
                     });
 
@@ -462,12 +453,11 @@ module.exports = {
                         .addTextDisplayComponents(resetDisplay);
 
                     await interaction.update({
-                        content: '',
                         components: [resetContainer],
                         flags: MessageFlags.IsComponentsV2
                     });
 
-                    collector.stop();
+                    collector.stop('done');
 
                 } catch (error) {
                     const errorHeader = new TextDisplayBuilder()
@@ -484,7 +474,6 @@ module.exports = {
                         .addTextDisplayComponents(errorDisplay);
 
                     await interaction.update({
-                        content: '',
                         components: [errorContainer],
                         flags: MessageFlags.IsComponentsV2
                     });
@@ -492,8 +481,13 @@ module.exports = {
             }
         });
 
-        collector.on('end', () => {
-            msg.edit({ components: [] }).catch(() => { });
+        collector.on('end', (_collected, reason) => {
+            if (reason === 'time') {
+                customizeButton.setDisabled(true);
+                resetButton.setDisabled(true);
+                const disabledRow = new ActionRowBuilder().addComponents(customizeButton, resetButton);
+                msg.edit({ components: [container, disabledRow], flags: MessageFlags.IsComponentsV2 }).catch(() => { });
+            }
         });
     }
 };
