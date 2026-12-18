@@ -139,7 +139,7 @@ const config = {
   LastFmSecret: process.env.LASTFM_SECRET || fileConfig.LastFmSecret || "",
   color: process.env.COLOR || process.env.EMBED_COLOR || fileConfig.color || "#00D4FF",
   logs: process.env.LOGS_CHANNEL || fileConfig.logs || "",
-  node_source: process.env.NODE_SOURCE || fileConfig.node_source || "ytmsearch",
+  node_source: process.env.NODE_SOURCE || fileConfig.node_source || "ytsearch",
   links: {
     support: process.env.SUPPORT_URL || fileConfig.links?.support || "",
     invite: process.env.INVITE_URL || fileConfig.links?.invite || "",

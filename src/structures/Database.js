@@ -98,7 +98,7 @@ const tables = [
         name: 'userpreferences',
         schema: `
             userId TEXT PRIMARY KEY,
-            musicSource TEXT DEFAULT 'ytmsearch'
+            musicSource TEXT DEFAULT 'ytsearch'
         `
     },
     {

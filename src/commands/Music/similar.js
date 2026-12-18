@@ -49,7 +49,7 @@ module.exports = {
             return isSlash ? context.editReply(options) : context.reply(options);
         }
 
-        let searchEngine = 'ytmsearch';
+        let searchEngine = 'ytsearch';
         try {
             const userPref = client.db.userpreferences.get(author.id);
             if (userPref?.musicSource) {

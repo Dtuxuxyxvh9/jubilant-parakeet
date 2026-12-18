@@ -1,6 +1,5 @@
 const { Kazagumo, KazagumoTrack } = require("kazagumo");
 const { Connectors } = require("shoukaku");
-const Spotify = require("kazagumo-spotify");
 
 const searchEngines = {
   DEEZER: "dzsearch",
@@ -13,26 +12,34 @@ const searchEngines = {
   SOUNDCLOUD: "scsearch"
 };
 
-const fallbackEngines = ["ytmsearch", "amsearch", "spsearch", "ytsearch"];
+const DIRECT_PREFIX_REGEX = /^(ytsearch|ytmsearch|spsearch|amsearch|dzsearch|jssearch|gnsearch|scsearch|ytrec):/i;
+const fallbackEngines = ["ytsearch", "ytmsearch"];
+
+function toKazagumoDefaultEngine(source) {
+  if (source === "ytmsearch" || source === "youtube_music") return "youtube_music";
+  if (source === "scsearch" || source === "soundcloud") return "soundcloud";
+  return "youtube";
+}
+
+function normalizeEngine(engineOrSource) {
+  if (!engineOrSource || typeof engineOrSource !== "string") return null;
+  const cleaned = engineOrSource.trim().replace(/:$/, "");
+  if (cleaned === "youtube") return "ytsearch";
+  if (cleaned === "youtube_music") return "ytmsearch";
+  if (cleaned === "soundcloud") return "scsearch";
+  return cleaned || null;
+}
 
 module.exports = function loadPlayerManager(client) {
+  const configuredSource = normalizeEngine(client.config.node_source) || "ytsearch";
+
   const manager = new Kazagumo(
     {
-      defaultSearchEngine: client.config.node_source || "ytmsearch",
+      defaultSearchEngine: toKazagumoDefaultEngine(configuredSource),
       send: (guildId, payload) => {
         const guild = client.guilds.cache.get(guildId);
         if (guild) guild.shard.send(payload);
       },
-      plugins: client.config.spotifyId ? [
-        new Spotify({
-          clientId: client.config.spotifyId,
-          clientSecret: client.config.spotifySecret,
-          playlistPageLimit: 1,
-          albumPageLimit: 1,
-          searchLimit: 10,
-          searchMarket: 'IN',
-        }),
-      ] : [],
     },
     new Connectors.DiscordJS(client),
     client.config.nodes,
@@ -41,67 +48,100 @@ module.exports = function loadPlayerManager(client) {
 
   manager.searchEngines = searchEngines;
 
-  const originalSearch = manager.search.bind(manager);
+  function resolveTargetNode(nodeName) {
+    if (nodeName) {
+      const namedNode = this.shoukaku.nodes.get(nodeName);
+      if (namedNode && namedNode.state === 1) return namedNode;
+    }
+    return [...this.shoukaku.nodes.values()].find((n) => n.state === 1)
+      || [...this.shoukaku.nodes.values()][0];
+  }
+
+  function isUsableLavalinkResponse(res) {
+    if (!res || !res.loadType) return false;
+    const type = String(res.loadType).toUpperCase();
+    return type !== "EMPTY" && type !== "ERROR" && type !== "NO_MATCHES";
+  }
 
   manager.search = async function (query, options = {}) {
-    const node = [...this.shoukaku.nodes.values()].find(n => n.state === 1) || [...this.shoukaku.nodes.values()][0];
-    if (!node) return { type: "SEARCH", tracks: [] };
-
-    let cleanQuery = query.trim().replace(/[<>]/g, '');
-
-    const ytIdRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
-    const ytMatch = cleanQuery.match(ytIdRegex);
-    const videoId = ytMatch ? ytMatch[1] : null;
-
-    if (videoId) {
-      cleanQuery = `https://www.youtube.com/watch?v=${videoId}`;
+    if (!query || typeof query !== "string") {
+      return { type: "SEARCH", tracks: [] };
     }
 
+    const node = resolveTargetNode.call(this, options.nodeName);
+    if (!node) return { type: "SEARCH", tracks: [] };
+
+    const rawQuery = query.trim().replace(/[<>]/g, "");
+    if (!rawQuery) return { type: "SEARCH", tracks: [] };
+
+    if (DIRECT_PREFIX_REGEX.test(rawQuery)) {
+      const res = await node.rest.resolve(rawQuery).catch(() => null);
+      if (isUsableLavalinkResponse(res)) {
+        return processSearchResult.call(this, res, options.requester);
+      }
+      return { type: "SEARCH", tracks: [] };
+    }
+
+    const ytIdRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+    const ytMatch = rawQuery.match(ytIdRegex);
+    const videoId = ytMatch ? ytMatch[1] : null;
+    const isPlaylistUrl = /[?&]list=/.test(rawQuery);
+    const cleanQuery = (videoId && !isPlaylistUrl)
+      ? `https://www.youtube.com/watch?v=${videoId}`
+      : rawQuery;
+
     const isUrl = /^https?:\/\//.test(cleanQuery);
-    const isYouTube = cleanQuery.includes('youtube.com') || cleanQuery.includes('youtu.be') || cleanQuery.includes('music.youtube.com');
+    const isYouTube = cleanQuery.includes("youtube.com") || cleanQuery.includes("youtu.be") || cleanQuery.includes("music.youtube.com");
 
     if (isYouTube) {
       const strategies = videoId
-        ? [cleanQuery, `ytsearch:${videoId}`, `ytmsearch:${videoId}`]
+        ? [...new Set([rawQuery, cleanQuery, `ytsearch:${videoId}`, `ytmsearch:${videoId}`])]
         : [cleanQuery, `ytsearch:${cleanQuery}`, `ytmsearch:${cleanQuery}`];
 
       for (const q of strategies) {
         const res = await node.rest.resolve(q).catch(() => null);
-        if (res && res.loadType !== 'EMPTY' && res.loadType !== 'ERROR' && res.loadType !== 'NO_MATCHES') {
-          const result = processSearchResult(res, options.requester);
+        if (isUsableLavalinkResponse(res)) {
+          const result = processSearchResult.call(this, res, options.requester);
           if (result.tracks.length > 0) return result;
         }
       }
+      return { type: "SEARCH", tracks: [] };
     }
 
-    if (!isUrl) {
-      let searchEngineList = [options.engine || this.defaultSearchEngine];
-      if (!options.engine) {
-        searchEngineList = [...new Set([...searchEngineList, ...fallbackEngines])];
+    if (isUrl) {
+      const res = await node.rest.resolve(cleanQuery).catch(() => null);
+      if (isUsableLavalinkResponse(res)) {
+        return processSearchResult.call(this, res, options.requester);
       }
+      return { type: "SEARCH", tracks: [] };
+    }
 
-      for (const engine of searchEngineList) {
-        if (!engine) continue;
-        const searchQuery = engine.includes(':') ? cleanQuery : `${engine}:${cleanQuery}`;
-        const searchRes = await node.rest.resolve(searchQuery).catch(() => null);
-        if (searchRes && searchRes.loadType !== 'EMPTY' && searchRes.loadType !== 'ERROR' && searchRes.loadType !== 'NO_MATCHES') {
-          return processSearchResult(searchRes, options.requester);
-        }
+    const requestedEngine = normalizeEngine(options.engine || options.source) || "ytsearch";
+    const searchEngineList = [...new Set([requestedEngine, ...fallbackEngines].filter(Boolean))];
+
+    for (const engine of searchEngineList) {
+      const searchQuery = engine.includes(":") ? cleanQuery : `${engine}:${cleanQuery}`;
+      const searchRes = await node.rest.resolve(searchQuery).catch(() => null);
+      if (isUsableLavalinkResponse(searchRes)) {
+        const result = processSearchResult.call(this, searchRes, options.requester);
+        if (result.tracks.length > 0) return result;
       }
     }
 
-    return originalSearch(cleanQuery, options);
+    return { type: "SEARCH", tracks: [] };
   };
 
   function processSearchResult(res, requester) {
     if (!res) return { type: "SEARCH", tracks: [] };
     const loadType = res.loadType?.toUpperCase() || '';
 
+    const toTrack = (trackData) => new KazagumoTrack(trackData, requester).setKazagumo(this);
+
     try {
       if (loadType.includes('TRACK')) {
         const trackData = res.data || (res.tracks ? res.tracks[0] : null);
         if (!trackData) return { type: "SEARCH", tracks: [] };
-        return { type: "TRACK", tracks: [new KazagumoTrack(trackData, requester)] };
+        return { type: "TRACK", tracks: [toTrack(trackData)] };
       }
 
       if (loadType.includes('PLAYLIST')) {
@@ -111,7 +151,7 @@ module.exports = function loadPlayerManager(client) {
         return {
           type: "PLAYLIST",
           playlistName: name,
-          tracks: (Array.isArray(tracks) ? tracks : []).map((track) => new KazagumoTrack(track, requester))
+          tracks: (Array.isArray(tracks) ? tracks : []).map(toTrack)
         };
       }
 
@@ -123,7 +163,7 @@ module.exports = function loadPlayerManager(client) {
 
         return {
           type: "SEARCH",
-          tracks: tracks.map((track) => new KazagumoTrack(track, requester))
+          tracks: tracks.map(toTrack)
         };
       }
     } catch (e) {

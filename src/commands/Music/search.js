@@ -62,7 +62,7 @@ module.exports = {
 
         if (isSlash && !context.deferred) await context.deferReply();
 
-        let searchEngine = 'ytmsearch';
+        let searchEngine = 'ytsearch';
         try {
             const userPref = client.db.userpreferences.get(author.id);
             if (userPref?.musicSource) {
