@@ -153,8 +153,8 @@ const runConfiguration = async (target, client, action, alias, role) => {
     await respond(target, 'Usage: `rolealias add <alias> @role`', true);
     return;
   }
-  if (!/^[a-z0-9_-]{1,32}$/.test(normalizedAlias)) {
-    await respond(target, 'Aliases must be 1–32 characters and contain only letters, numbers, `_` or `-`.', true);
+  if (!/^(?=.*[a-z0-9])[a-z0-9._-]{1,32}$/.test(normalizedAlias)) {
+    await respond(target, 'Aliases must be 1–32 characters, contain at least one letter or number, and use only letters, numbers, `.`, `_`, or `-`.', true);
     return;
   }
   if (
