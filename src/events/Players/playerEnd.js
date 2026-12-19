@@ -24,7 +24,7 @@ module.exports = {
       }
 
       player.data.get("message")?.delete().catch(() => null);
-      await updateVoiceChannel(client, player, true);
+      updateVoiceChannel(client, player, true).catch(() => null);
 
       const guild = client.guilds.cache.get(player.guildId);
       if (!guild) return;

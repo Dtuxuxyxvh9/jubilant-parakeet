@@ -66,37 +66,79 @@ const categoryInfo = {
 
 const categoryOrder = ['Information', 'Music', 'Favourite', 'Config', 'Moderation', 'Automod', 'Voice', 'Utility', 'Fun', 'Giveaway', 'Filters', 'Tracker'];
 
-function getCategoryCommands(commandsPath, category) {
-    const categoryPath = path.join(commandsPath, category);
-    const commandFiles = fs.readdirSync(categoryPath).filter(file => file.endsWith('.js'));
-    const list = [];
+let helpCatalogCache = null;
 
-    for (const file of commandFiles) {
-        const filePath = path.join(categoryPath, file);
-        try {
-            const command = require(filePath);
-            if (command.name && command.description) {
-                list.push({
-                    name: command.name,
-                    description: command.description,
-                    emoji: command.emoji
-                });
+function getHelpCatalog(commandsPath) {
+    if (helpCatalogCache) return helpCatalogCache;
 
-                if (command.subCommands && Array.isArray(command.subCommands)) {
-                    command.subCommands.forEach(sub => {
-                        list.push({
-                            name: `${command.name} ${sub}`,
-                            isSub: true
-                        });
-                    });
+    const categories = fs.readdirSync(commandsPath)
+        .filter(file => fs.statSync(path.join(commandsPath, file)).isDirectory())
+        .filter(folder => folder.toLowerCase() !== 'owner');
+
+    const categoryData = {};
+    const allCommands = [];
+    const lookupEntries = [];
+
+    for (const category of categories) {
+        const categoryPath = path.join(commandsPath, category);
+        const commandFiles = fs.readdirSync(categoryPath).filter(file => file.endsWith('.js'));
+        categoryData[category] = [];
+
+        for (const file of commandFiles) {
+            const filePath = path.join(categoryPath, file);
+            try {
+                const command = require(filePath);
+                if (command.name) {
+                    allCommands.push({ name: command.name, category });
+                    lookupEntries.push({ command, category });
                 }
+                if (command.name && command.description) {
+                    categoryData[category].push({
+                        name: command.name,
+                        description: command.description,
+                        emoji: command.emoji
+                    });
+                    if (command.subCommands && Array.isArray(command.subCommands)) {
+                        command.subCommands.forEach(sub => {
+                            categoryData[category].push({
+                                name: `${command.name} ${sub}`,
+                                isSub: true
+                            });
+                        });
+                    }
+                }
+            } catch (error) {
+                console.error(`Error loading command at ${filePath}:`, error);
             }
-        } catch (error) {
-            console.error(`Error loading command at ${filePath}:`, error);
         }
     }
 
-    return list;
+    const sortedCategories = [...categories].sort((a, b) => {
+        const indexA = categoryOrder.indexOf(a);
+        const indexB = categoryOrder.indexOf(b);
+        if (indexA === -1 && indexB === -1) return a.localeCompare(b);
+        if (indexA === -1) return 1;
+        if (indexB === -1) return -1;
+        return indexA - indexB;
+    });
+
+    helpCatalogCache = { categories, sortedCategories, categoryData, allCommands, lookupEntries };
+    return helpCatalogCache;
+}
+
+function getCategoryCommands(commandsPath, category) {
+    return getHelpCatalog(commandsPath).categoryData[category] || [];
+}
+
+function findCommandInCatalog(commandsPath, search) {
+    const catalog = getHelpCatalog(commandsPath);
+    for (const entry of catalog.lookupEntries) {
+        const cmd = entry.command;
+        if (cmd.name.toLowerCase() === search || (cmd.aliases && cmd.aliases.includes(search))) {
+            return { foundCommand: cmd, commandCategory: entry.category };
+        }
+    }
+    return { foundCommand: null, commandCategory: null };
 }
 
 function buildCategoryView({ category, commandsList, requesterName, serverPrefix, checkEmoji, extraRow }) {
@@ -121,6 +163,49 @@ function buildCategoryView({ category, commandsList, requesterName, serverPrefix
     return categoryContainer;
 }
 
+function buildHelpHome({ catalog, botName, checkEmoji, requesterName }) {
+    const headerDisplay = new TextDisplayBuilder()
+        .setContent(`### ${checkEmoji} Help Menu\n-# Requested by ${requesterName} • <t:${Math.floor(Date.now() / 1000)}:t>`);
+
+    const separator = new SeparatorBuilder();
+    const descriptionText = `**${botName}** is your ultimate multi-purpose companion, offering high-fidelity music from **YT Music**,**Spotify**,**Apple Music** and more. Featuring advanced **Moderation**, **Utility**, **Invites**, and more—all designed to elevate your server experience to the next level.`;
+    const descriptionDisplay = new TextDisplayBuilder().setContent(descriptionText);
+    const separator2 = new SeparatorBuilder();
+
+    const categoryOptions = catalog.sortedCategories.map(cat => {
+        const info = categoryInfo[cat] || { emoji: '📁', description: `${cat.toLowerCase()} commands` };
+        return {
+            label: cat,
+            value: cat,
+            description: info.description,
+            emoji: parseEmoji(info.emoji)
+        };
+    });
+
+    categoryOptions.unshift({
+        label: 'Home',
+        value: 'home',
+        description: 'Go back to homepage',
+        emoji: parseEmoji('<:home:1490275655336857661>')
+    });
+
+    const selectMenu = new StringSelectMenuBuilder()
+        .setCustomId('help_menu')
+        .setPlaceholder('Select a category...')
+        .addOptions(categoryOptions);
+
+    const row = new ActionRowBuilder().addComponents(selectMenu);
+
+    const helpContainer = new ContainerBuilder()
+        .addTextDisplayComponents(headerDisplay)
+        .addSeparatorComponents(separator)
+        .addTextDisplayComponents(descriptionDisplay)
+        .addSeparatorComponents(separator2)
+        .addActionRowComponents(row);
+
+    return { helpContainer, selectMenu, row };
+}
+
 module.exports = {
     name: 'help',
     category: 'Information',
@@ -139,31 +224,7 @@ module.exports = {
     autocomplete: async (interaction, client) => {
         const focusedValue = interaction.options.getFocused().toLowerCase();
         const commandsPath = path.join(__dirname, '..', '..', 'commands');
-
-        const allCommands = [];
-        const categories = fs.readdirSync(commandsPath)
-            .filter(file => fs.statSync(path.join(commandsPath, file)).isDirectory())
-            .filter(folder => folder.toLowerCase() !== 'owner');
-
-        for (const category of categories) {
-            const categoryPath = path.join(commandsPath, category);
-            const commandFiles = fs.readdirSync(categoryPath).filter(file => file.endsWith('.js'));
-
-            for (const file of commandFiles) {
-                const filePath = path.join(categoryPath, file);
-                try {
-                    const command = require(filePath);
-                    if (command.name) {
-                        allCommands.push({
-                            name: command.name,
-                            category: category
-                        });
-                    }
-                } catch (error) {
-                    console.error(`Error loading command at ${filePath}:`, error);
-                }
-            }
-        }
+        const { allCommands } = getHelpCatalog(commandsPath);
 
         const filtered = allCommands
             .filter(cmd => cmd.name.toLowerCase().includes(focusedValue))
@@ -179,36 +240,12 @@ module.exports = {
     async slashExecute(interaction, client) {
         const commandName = interaction.options.getString('command');
         const commandsPath = path.join(__dirname, '..', '..', 'commands');
-
+        const catalog = getHelpCatalog(commandsPath);
 
         if (commandName) {
-            const allCategories = fs.readdirSync(commandsPath)
-                .filter(file => fs.statSync(path.join(commandsPath, file)).isDirectory())
-                .filter(folder => folder.toLowerCase() !== 'owner');
-
-            let foundCommand = null;
-            let commandCategory = null;
-
-            for (const category of allCategories) {
-                const categoryPath = path.join(commandsPath, category);
-                const commandFiles = fs.readdirSync(categoryPath).filter(file => file.endsWith('.js'));
-
-                for (const file of commandFiles) {
-                    const filePath = path.join(categoryPath, file);
-                    try {
-                        const command = require(filePath);
-                        const search = commandName.trim().toLowerCase().split(/\s+/)[0];
-                        if (command.name && (command.name.toLowerCase() === search || (command.aliases && command.aliases.includes(search)))) {
-                            foundCommand = command;
-                            commandCategory = category;
-                            break;
-                        }
-                    } catch (error) {
-                        console.error(`Error loading command at ${filePath}:`, error);
-                    }
-                }
-                if (foundCommand) break;
-            }
+            const allCategories = catalog.categories;
+            const search = commandName.trim().toLowerCase().split(/\s+/)[0];
+            const { foundCommand, commandCategory } = findCommandInCatalog(commandsPath, search);
 
             if (!foundCommand) {
                 const searchCategory = commandName.trim().toLowerCase();
@@ -328,95 +365,13 @@ module.exports = {
         }
 
 
-        const categories = fs.readdirSync(commandsPath)
-            .filter(file => fs.statSync(path.join(commandsPath, file)).isDirectory())
-            .filter(folder => folder.toLowerCase() !== 'owner');
-
-        const categoryData = {};
-        for (const category of categories) {
-            const categoryPath = path.join(commandsPath, category);
-            const commandFiles = fs.readdirSync(categoryPath).filter(file => file.endsWith('.js'));
-
-            categoryData[category] = [];
-            for (const file of commandFiles) {
-                const filePath = path.join(categoryPath, file);
-                try {
-                    const command = require(filePath);
-                    if (command.name && command.description) {
-                        categoryData[category].push({
-                            name: command.name,
-                            description: command.description,
-                            emoji: command.emoji
-                        });
-
-                        if (command.subCommands && Array.isArray(command.subCommands)) {
-                            command.subCommands.forEach(sub => {
-                                categoryData[category].push({
-                                    name: `${command.name} ${sub}`,
-                                    isSub: true
-                                });
-                            });
-                        }
-                    }
-                } catch (error) {
-                    console.error(`Error loading command at ${filePath}:`, error);
-                }
-            }
-        }
-
-        const botName = client.user.username;
-        const headerDisplay = new TextDisplayBuilder()
-            .setContent(`### ${client.emoji.check} Help Menu\n-# Requested by ${interaction.user.displayName} • <t:${Math.floor(Date.now() / 1000)}:t>`);
-
-        const separator = new SeparatorBuilder();
-
-        const descriptionText = `**${botName}** is your ultimate multi-purpose companion, offering high-fidelity music from **YT Music**,**Spotify**,**Apple Music** and more. Featuring advanced **Moderation**, **Utility**, **Invites**, and more—all designed to elevate your server experience to the next level.`;
-
-        const descriptionDisplay = new TextDisplayBuilder()
-            .setContent(descriptionText);
-
-        const separator2 = new SeparatorBuilder();
-
-
-        const sortedCategories = categories.sort((a, b) => {
-            const indexA = categoryOrder.indexOf(a);
-            const indexB = categoryOrder.indexOf(b);
-            if (indexA === -1 && indexB === -1) return a.localeCompare(b);
-            if (indexA === -1) return 1;
-            if (indexB === -1) return -1;
-            return indexA - indexB;
+        const { categoryData } = catalog;
+        const { helpContainer, selectMenu, row } = buildHelpHome({
+            catalog,
+            botName: client.user.username,
+            checkEmoji: client.emoji.check,
+            requesterName: interaction.user.displayName
         });
-
-        const categoryOptions = sortedCategories.map(cat => {
-            const info = categoryInfo[cat] || { emoji: '📁', description: `${cat.toLowerCase()} commands` };
-            return {
-                label: cat,
-                value: cat,
-                description: info.description,
-                emoji: parseEmoji(info.emoji)
-            };
-        });
-
-        categoryOptions.unshift({
-            label: 'Home',
-            value: 'home',
-            description: 'Go back to homepage',
-            emoji: parseEmoji('<:home:1490275655336857661>')
-        });
-
-        const selectMenu = new StringSelectMenuBuilder()
-            .setCustomId('help_menu')
-            .setPlaceholder('Select a category...')
-            .addOptions(categoryOptions);
-
-        const row = new ActionRowBuilder().addComponents(selectMenu);
-
-        const helpContainer = new ContainerBuilder()
-            .addTextDisplayComponents(headerDisplay)
-            .addSeparatorComponents(separator)
-            .addTextDisplayComponents(descriptionDisplay)
-            .addSeparatorComponents(separator2)
-            .addActionRowComponents(row);
 
         const sentMessage = await interaction.reply({
             components: [helpContainer],
@@ -508,35 +463,12 @@ module.exports = {
         const client = message.client;
         const commandName = args[0];
         const commandsPath = path.join(__dirname, '..', '..', 'commands');
+        const catalog = getHelpCatalog(commandsPath);
 
         if (commandName) {
-            const allCategories = fs.readdirSync(commandsPath)
-                .filter(file => fs.statSync(path.join(commandsPath, file)).isDirectory())
-                .filter(folder => folder.toLowerCase() !== 'owner');
-
-            let foundCommand = null;
-            let commandCategory = null;
-
-            for (const category of allCategories) {
-                const categoryPath = path.join(commandsPath, category);
-                const commandFiles = fs.readdirSync(categoryPath).filter(file => file.endsWith('.js'));
-
-                for (const file of commandFiles) {
-                    const filePath = path.join(categoryPath, file);
-                    try {
-                        const command = require(filePath);
-                        const search = commandName.trim().toLowerCase().split(/\s+/)[0];
-                        if (command.name && (command.name.toLowerCase() === search || (command.aliases && command.aliases.includes(search)))) {
-                            foundCommand = command;
-                            commandCategory = category;
-                            break;
-                        }
-                    } catch (error) {
-                        console.error(`Error loading command at ${filePath}:`, error);
-                    }
-                }
-                if (foundCommand) break;
-            }
+            const allCategories = catalog.categories;
+            const search = commandName.trim().toLowerCase().split(/\s+/)[0];
+            const { foundCommand, commandCategory } = findCommandInCatalog(commandsPath, search);
 
             if (!foundCommand) {
                 const searchCategory = commandName.trim().toLowerCase();
@@ -663,95 +595,13 @@ module.exports = {
             });
         }
 
-        const categories = fs.readdirSync(commandsPath)
-            .filter(file => fs.statSync(path.join(commandsPath, file)).isDirectory())
-            .filter(folder => folder.toLowerCase() !== 'owner');
-
-        const categoryData = {};
-        for (const category of categories) {
-            const categoryPath = path.join(commandsPath, category);
-            const commandFiles = fs.readdirSync(categoryPath).filter(file => file.endsWith('.js'));
-
-            categoryData[category] = [];
-            for (const file of commandFiles) {
-                const filePath = path.join(categoryPath, file);
-                try {
-                    const command = require(filePath);
-                    if (command.name && command.description) {
-                        categoryData[category].push({
-                            name: command.name,
-                            description: command.description,
-                            emoji: command.emoji
-                        });
-
-                        if (command.subCommands && Array.isArray(command.subCommands)) {
-                            command.subCommands.forEach(sub => {
-                                categoryData[category].push({
-                                    name: `${command.name} ${sub}`,
-                                    isSub: true
-                                });
-                            });
-                        }
-                    }
-                } catch (error) {
-                    console.error(`Error loading command at ${filePath}:`, error);
-                }
-            }
-        }
-
-        const botName = message.client.user.username;
-        const headerDisplay = new TextDisplayBuilder()
-            .setContent(`### ${emoji.check} Help Menu\n-# Requested by ${message.author.displayName} • <t:${Math.floor(Date.now() / 1000)}:t>`);
-
-        const separator = new SeparatorBuilder();
-
-        const descriptionText = `**${botName}** is your ultimate multi-purpose companion, offering high-fidelity music from **YT Music**,**Spotify**,**Apple Music** and more. Featuring advanced **Moderation**, **Utility**, **Invites**, and more—all designed to elevate your server experience to the next level.`;
-
-        const descriptionDisplay = new TextDisplayBuilder()
-            .setContent(descriptionText);
-
-        const separator2 = new SeparatorBuilder();
-
-
-        const sortedCategories = categories.sort((a, b) => {
-            const indexA = categoryOrder.indexOf(a);
-            const indexB = categoryOrder.indexOf(b);
-            if (indexA === -1 && indexB === -1) return a.localeCompare(b);
-            if (indexA === -1) return 1;
-            if (indexB === -1) return -1;
-            return indexA - indexB;
+        const { categoryData } = catalog;
+        const { helpContainer, selectMenu, row } = buildHelpHome({
+            catalog,
+            botName: message.client.user.username,
+            checkEmoji: emoji.check,
+            requesterName: message.author.displayName
         });
-
-        const categoryOptions = sortedCategories.map(cat => {
-            const info = categoryInfo[cat] || { emoji: '📁', description: `${cat.toLowerCase()} commands` };
-            return {
-                label: cat,
-                value: cat,
-                description: info.description,
-                emoji: parseEmoji(info.emoji)
-            };
-        });
-
-        categoryOptions.unshift({
-            label: 'Home',
-            value: 'home',
-            description: 'Go back to homepage',
-            emoji: parseEmoji('<:home:1490275655336857661>')
-        });
-
-        const selectMenu = new StringSelectMenuBuilder()
-            .setCustomId('help_menu')
-            .setPlaceholder('Select a category...')
-            .addOptions(categoryOptions);
-
-        const row = new ActionRowBuilder().addComponents(selectMenu);
-
-        const helpContainer = new ContainerBuilder()
-            .addTextDisplayComponents(headerDisplay)
-            .addSeparatorComponents(separator)
-            .addTextDisplayComponents(descriptionDisplay)
-            .addSeparatorComponents(separator2)
-            .addActionRowComponents(row);
 
         const sentMessage = await message.channel.send({
             components: [helpContainer],

@@ -374,6 +374,8 @@ function setupMessageCollector(client, player, message) {
   }
 }
 
+const lastVoiceStatusAt = new Map();
+
 async function updateVoiceStatus(client, player, track) {
   try {
     if (!player.voiceId) {
@@ -384,12 +386,21 @@ async function updateVoiceStatus(client, player, track) {
       return;
     }
 
+    const now = Date.now();
+    const prev = lastVoiceStatusAt.get(player.voiceId) || 0;
+    if (now - prev < 2000) {
+      return;
+    }
+    lastVoiceStatusAt.set(player.voiceId, now);
+
     await client.rest
       .put(`/channels/${player.voiceId}/voice-status`, {
         body: { status: `${client.emoji.dance} Playing **${track.title}**` },
       })
       .catch((err) => {
-        console.error('[VoiceStatus] Failed to update:', err.message || err);
+        if (err?.status !== 429 && err?.code !== 50013) {
+          console.error('[VoiceStatus] Failed to update:', err.message || err);
+        }
       });
   } catch (error) {
     console.error('[VoiceStatus] Exception:', error.message || error);
@@ -451,7 +462,7 @@ async function handleTrackStart(client, player, track) {
       client.voiceHealthMonitor.updateActivity(player.guildId);
     }
 
-    await updateVoiceStatus(client, player, track);
+    updateVoiceStatus(client, player, track).catch(() => null);
 
     const message = await sendNowPlaying(client, player, track);
 

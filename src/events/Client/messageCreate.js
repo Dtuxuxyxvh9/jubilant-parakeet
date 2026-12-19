@@ -15,25 +15,27 @@ module.exports = {
   run: async (client, message) => {
     if (message.author.bot || !message.guild) return;
 
+    const guildPrefix = client.db.prefixes.get(message.guild.id)?.prefix || client.prefix;
+
     // AFK: notify when mentioned and clear the author's AFK on their next normal message.
     try {
       const ownAfk = client.db.afk.get(message.guild.id, message.author.id);
-      const activePrefix = client.db.prefixes.get(message.guild.id)?.prefix || client.prefix;
-      const afkCommandPattern = new RegExp(`^(?:${activePrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|<@!?${client.user.id}>\\s*)(?:afk|away)(?:\\s|$)`, 'i');
-      if (ownAfk && !afkCommandPattern.test(message.content.trim())) {
-        client.db.afk.delete(message.guild.id, message.author.id);
-        await message.reply({
-          content: `Welcome back, ${message.author}! I removed your AFK status.`,
-          allowedMentions: { repliedUser: false }
-        }).catch(() => null);
+      if (ownAfk) {
+        const afkCommandPattern = new RegExp(`^(?:${guildPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|<@!?${client.user.id}>\\s*)(?:afk|away)(?:\\s|$)`, 'i');
+        if (!afkCommandPattern.test(message.content.trim())) {
+          client.db.afk.delete(message.guild.id, message.author.id);
+          message.reply({
+            content: `Welcome back, ${message.author}! I removed your AFK status.`,
+            allowedMentions: { repliedUser: false }
+          }).catch(() => null);
+        }
       }
 
       for (const [userId] of message.mentions.users) {
         if (userId === message.author.id) continue;
         const afk = client.db.afk.get(message.guild.id, userId);
         if (!afk) continue;
-        const elapsed = Math.max(0, Math.floor((Date.now() - afk.since) / 1000));
-        await message.reply({
+        message.reply({
           content: `<:senpai_dil:1578132700957511790> <@${userId}> is currently AFK: **${afk.reason || 'No reason provided.'}** • AFK <t:${Math.floor(afk.since / 1000)}:R>`,
           allowedMentions: { users: [], repliedUser: false }
         }).catch(() => null);
@@ -53,11 +55,7 @@ module.exports = {
       return;
     }
 
-
-
-    let prefix = client.prefix;
-    const prefixData = client.db.prefixes.get(message.guild.id);
-    if (prefixData?.prefix) prefix = prefixData.prefix;
+    let prefix = guildPrefix;
 
     const mention = new RegExp(`^<@!?${client.user.id}>( |)$`);
     if (message.content.match(mention)) {

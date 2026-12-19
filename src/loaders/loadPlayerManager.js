@@ -63,6 +63,17 @@ module.exports = function loadPlayerManager(client) {
     return type !== "EMPTY" && type !== "ERROR" && type !== "NO_MATCHES";
   }
 
+  function resolveWithTimeout(node, query, timeoutMs = 8000) {
+    let timer;
+    return Promise.race([
+      node.rest.resolve(query).catch(() => null),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+        timer.unref?.();
+      }),
+    ]).finally(() => clearTimeout(timer));
+  }
+
   manager.search = async function (query, options = {}) {
     if (!query || typeof query !== "string") {
       return { type: "SEARCH", tracks: [] };
@@ -75,7 +86,7 @@ module.exports = function loadPlayerManager(client) {
     if (!rawQuery) return { type: "SEARCH", tracks: [] };
 
     if (DIRECT_PREFIX_REGEX.test(rawQuery)) {
-      const res = await node.rest.resolve(rawQuery).catch(() => null);
+      const res = await resolveWithTimeout(node, rawQuery);
       if (isUsableLavalinkResponse(res)) {
         return processSearchResult.call(this, res, options.requester);
       }
@@ -99,7 +110,7 @@ module.exports = function loadPlayerManager(client) {
         : [cleanQuery, `ytsearch:${cleanQuery}`, `ytmsearch:${cleanQuery}`];
 
       for (const q of strategies) {
-        const res = await node.rest.resolve(q).catch(() => null);
+        const res = await resolveWithTimeout(node, q);
         if (isUsableLavalinkResponse(res)) {
           const result = processSearchResult.call(this, res, options.requester);
           if (result.tracks.length > 0) return result;
@@ -109,7 +120,7 @@ module.exports = function loadPlayerManager(client) {
     }
 
     if (isUrl) {
-      const res = await node.rest.resolve(cleanQuery).catch(() => null);
+      const res = await resolveWithTimeout(node, cleanQuery);
       if (isUsableLavalinkResponse(res)) {
         return processSearchResult.call(this, res, options.requester);
       }
@@ -121,7 +132,7 @@ module.exports = function loadPlayerManager(client) {
 
     for (const engine of searchEngineList) {
       const searchQuery = engine.includes(":") ? cleanQuery : `${engine}:${cleanQuery}`;
-      const searchRes = await node.rest.resolve(searchQuery).catch(() => null);
+      const searchRes = await resolveWithTimeout(node, searchQuery);
       if (isUsableLavalinkResponse(searchRes)) {
         const result = processSearchResult.call(this, searchRes, options.requester);
         if (result.tracks.length > 0) return result;

@@ -108,6 +108,17 @@ class AutomodManager {
         if (!message.guild || message.author.bot) return;
 
         const settings = this.getSettings(message.guild.id);
+        if (
+            !settings.antiLink &&
+            !settings.antiInvite &&
+            !settings.antiSpam &&
+            !settings.antiMention &&
+            !settings.antiCaps &&
+            !settings.antiEmoji &&
+            !settings.antiNsfw
+        ) {
+            return;
+        }
         if (this.isWhitelisted(message.member, message.channel, settings)) return;
 
         const key = `${message.guild.id}:${message.author.id}`;

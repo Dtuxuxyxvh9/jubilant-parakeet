@@ -155,55 +155,6 @@ module.exports = {
       }
 
 
-      let player = client.manager.players.get(interaction.guild.id);
-
-      if (!player && client.manager.shoukaku.players.has(interaction.guild.id)) {
-        await client.manager.shoukaku.leaveVoiceChannel(interaction.guild.id).catch(() => { });
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
-
-      if (!player) {
-        try {
-          player = await client.manager.createPlayer({
-            guildId: interaction.guild.id,
-            voiceId: channel.id,
-            textId: interaction.channel.id,
-            volume: 80,
-            deaf: true,
-          });
-
-        } catch (createError) {
-          console.error("Player creation error:", createError);
-          console.log(`Attempting automated fix for guild ${interaction.guild.id}...`);
-
-          try {
-            const { recreatePlayer } = require("../../utils/playerUtils");
-            player = await recreatePlayer(client, interaction.guild.id, channel.id, interaction.channel.id);
-            console.log(`Successfully fixed player for guild ${interaction.guild.id}`);
-          } catch (retryError) {
-            console.error("Automated fix failed:", retryError);
-            throw new Error(`Voice connection failed: ${createError.message}. Automated fix also failed: ${retryError.message}`);
-          }
-        }
-      } else {
-        if (player.voiceId !== channel.id) {
-          const errorDisplay = new TextDisplayBuilder()
-            .setContent(`**${client.emoji.warn} I'm already connected to a different voice channel.**`);
-
-          const container = new ContainerBuilder()
-            .addTextDisplayComponents(errorDisplay);
-
-          return interaction.editReply({
-            components: [container],
-            flags: MessageFlags.IsComponentsV2
-          });
-        }
-
-        if (player.textId !== interaction.channel.id) {
-          player.textId = interaction.channel.id;
-        }
-      }
-
       let query = interaction.options.getString("song").trim();
       query = query.replace(/[<>]/g, '');
 
@@ -220,16 +171,64 @@ module.exports = {
         } catch (error) { }
       }
 
-      let searchResult;
-      try {
-        searchResult = await player.search(query, {
-          requester: interaction.user,
-          engine: isUrl ? undefined : searchEngine
+      let player = client.manager.players.get(interaction.guild.id);
+      if (player && player.voiceId !== channel.id) {
+        const errorDisplay = new TextDisplayBuilder()
+          .setContent(`**${client.emoji.warn} I'm already connected to a different voice channel.**`);
+
+        const container = new ContainerBuilder()
+          .addTextDisplayComponents(errorDisplay);
+
+        return interaction.editReply({
+          components: [container],
+          flags: MessageFlags.IsComponentsV2
         });
-      } catch (err) {
-        console.error(`Search error:`, err);
-        searchResult = { tracks: [] };
       }
+
+      const searchPromise = client.manager.search(query, {
+        requester: interaction.user,
+        engine: isUrl ? undefined : searchEngine,
+        nodeName: player?.shoukaku?.node?.name,
+      }).catch((err) => {
+        console.error(`Search error:`, err);
+        return { tracks: [] };
+      });
+
+      const ensurePlayer = async () => {
+        if (!player && client.manager.shoukaku.players.has(interaction.guild.id)) {
+          await client.manager.shoukaku.leaveVoiceChannel(interaction.guild.id).catch(() => { });
+          await new Promise(resolve => setTimeout(resolve, 150));
+        }
+
+        if (!player) {
+          try {
+            player = await client.manager.createPlayer({
+              guildId: interaction.guild.id,
+              voiceId: channel.id,
+              textId: interaction.channel.id,
+              volume: 80,
+              deaf: true,
+            });
+          } catch (createError) {
+            console.error("Player creation error:", createError);
+            console.log(`Attempting automated fix for guild ${interaction.guild.id}...`);
+
+            try {
+              const { recreatePlayer } = require("../../utils/playerUtils");
+              player = await recreatePlayer(client, interaction.guild.id, channel.id, interaction.channel.id);
+              console.log(`Successfully fixed player for guild ${interaction.guild.id}`);
+            } catch (retryError) {
+              console.error("Automated fix failed:", retryError);
+              throw new Error(`Voice connection failed: ${createError.message}. Automated fix also failed: ${retryError.message}`);
+            }
+          }
+        } else if (player.textId !== interaction.channel.id) {
+          player.textId = interaction.channel.id;
+        }
+        return player;
+      };
+
+      const [, searchResult] = await Promise.all([ensurePlayer(), searchPromise]);
 
       if (!searchResult || !searchResult.tracks || !searchResult.tracks.length) {
         const errorDisplay = new TextDisplayBuilder()
@@ -700,104 +699,27 @@ module.exports = {
 
 
       player = client.manager.players.get(message.guild.id);
-      if (!player && client.manager.shoukaku && (client.manager.shoukaku.players?.has(message.guild.id) || client.manager.shoukaku.connections?.has(message.guild.id))) {
-        await client.manager.shoukaku.leaveVoiceChannel(message.guild.id).catch(() => { });
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
+      if (player && player.voiceId !== channel.id) {
+        const errorDisplay = new TextDisplayBuilder()
+          .setContent(`**${client.emoji.warn} I'm already connected to a different voice channel.**`);
 
-      if (!player) {
+        const container = new ContainerBuilder()
+          .addTextDisplayComponents(errorDisplay);
+
         try {
-          player = await client.manager.createPlayer({
-            guildId: message.guild.id,
-            voiceId: channel.id,
-            textId: message.channel.id,
-            volume: 80,
-            deaf: true,
+          return await message.reply({
+            components: [container],
+            flags: MessageFlags.IsComponentsV2
           });
-
-        } catch (createError) {
-          console.error("Player creation error:", createError);
-
-          const isFetchError = createError.message?.includes('fetch failed') ||
-            createError.code === 'UND_ERR_HEADERS_TIMEOUT' ||
-            createError.code === 'UND_ERR_CONNECT_TIMEOUT';
-
-          if (isFetchError || (createError.status === 404 && createError.message?.includes('Session not found'))) {
-            const reason = isFetchError ? "Network timeout/fetch failure" : "Stale session";
-            console.log(`[Music] ${reason} detected for guild ${message.guild.id}, retrying...`);
-
-            if (client.manager.players.has(message.guild.id)) {
-              try {
-                const oldPlayer = client.manager.players.get(message.guild.id);
-                if (oldPlayer) await oldPlayer.destroy();
-              } catch (e) {
-                client.manager.players.delete(message.guild.id);
-              }
-            }
-
-            try {
-              await new Promise(resolve => setTimeout(resolve, 1000));
-
-              player = await client.manager.createPlayer({
-                guildId: message.guild.id,
-                voiceId: channel.id,
-                textId: message.channel.id,
-                volume: 80,
-                deaf: true,
-              });
-
-              console.log(`[Music] Successfully recreated player for guild ${message.guild.id} after retry.`);
-            } catch (retryError) {
-              console.error("[Music] Player creation retry error:", retryError);
-              throw new Error(`Voice connection failed after retry: ${retryError.message}`);
-            }
-          } else {
-            const partialPlayer = client.manager.players.get(message.guild.id);
-            if (partialPlayer) {
-              try {
-                await partialPlayer.destroy();
-              } catch (e) {
-                if (client.manager.players.has(message.guild.id)) {
-                  client.manager.players.delete(message.guild.id);
-                }
-              }
-            }
-
-            throw new Error(`Voice connection failed: ${createError.message}`);
-          }
-        }
-      } else {
-        if (player.voiceId !== channel.id) {
-          const errorDisplay = new TextDisplayBuilder()
-            .setContent(`**${client.emoji.warn} I'm already connected to a different voice channel.**`);
-
-          const container = new ContainerBuilder()
-            .addTextDisplayComponents(errorDisplay);
-
-          try {
-            return await message.reply({
-              components: [container],
-              flags: MessageFlags.IsComponentsV2
-            });
-          } catch (e) {
-            return await message.channel.send({
-              components: [container],
-              flags: MessageFlags.IsComponentsV2
-            }).catch(() => null);
-          }
-        }
-
-        if (player.textId !== message.channel.id) {
-          player.textId = message.channel.id;
+        } catch (e) {
+          return await message.channel.send({
+            components: [container],
+            flags: MessageFlags.IsComponentsV2
+          }).catch(() => null);
         }
       }
 
-      const currentQueueSize = player.queue.size;
-      const isPlaying = player.playing || player.paused;
-      let addedTracks = [];
-      let trackCounter = 0;
-      let searchResult = { tracks: [] };
-
+      let searchPromise = Promise.resolve({ tracks: [] });
       if (query) {
         const isUrl = /^https?:\/\//.test(query);
         let searchEngine = 'ytsearch';
@@ -807,15 +729,94 @@ module.exports = {
           if (userPref && userPref.musicSource) searchEngine = userPref.musicSource;
         } catch (error) { }
 
-        try {
-          searchResult = await player.search(query, {
-            requester: message.author,
-            engine: isUrl ? undefined : searchEngine
-          });
-        } catch (err) {
+        searchPromise = client.manager.search(query, {
+          requester: message.author,
+          engine: isUrl ? undefined : searchEngine,
+          nodeName: player?.shoukaku?.node?.name,
+        }).catch((err) => {
           console.error(`Search error:`, err);
-        }
+          return { tracks: [] };
+        });
       }
+
+      const ensurePlayer = async () => {
+        if (!player && client.manager.shoukaku && (client.manager.shoukaku.players?.has(message.guild.id) || client.manager.shoukaku.connections?.has(message.guild.id))) {
+          await client.manager.shoukaku.leaveVoiceChannel(message.guild.id).catch(() => { });
+          await new Promise(resolve => setTimeout(resolve, 150));
+        }
+
+        if (!player) {
+          try {
+            player = await client.manager.createPlayer({
+              guildId: message.guild.id,
+              voiceId: channel.id,
+              textId: message.channel.id,
+              volume: 80,
+              deaf: true,
+            });
+          } catch (createError) {
+            console.error("Player creation error:", createError);
+
+            const isFetchError = createError.message?.includes('fetch failed') ||
+              createError.code === 'UND_ERR_HEADERS_TIMEOUT' ||
+              createError.code === 'UND_ERR_CONNECT_TIMEOUT';
+
+            if (isFetchError || (createError.status === 404 && createError.message?.includes('Session not found'))) {
+              const reason = isFetchError ? "Network timeout/fetch failure" : "Stale session";
+              console.log(`[Music] ${reason} detected for guild ${message.guild.id}, retrying...`);
+
+              if (client.manager.players.has(message.guild.id)) {
+                try {
+                  const oldPlayer = client.manager.players.get(message.guild.id);
+                  if (oldPlayer) await oldPlayer.destroy();
+                } catch (e) {
+                  client.manager.players.delete(message.guild.id);
+                }
+              }
+
+              try {
+                await new Promise(resolve => setTimeout(resolve, 400));
+
+                player = await client.manager.createPlayer({
+                  guildId: message.guild.id,
+                  voiceId: channel.id,
+                  textId: message.channel.id,
+                  volume: 80,
+                  deaf: true,
+                });
+
+                console.log(`[Music] Successfully recreated player for guild ${message.guild.id} after retry.`);
+              } catch (retryError) {
+                console.error("[Music] Player creation retry error:", retryError);
+                throw new Error(`Voice connection failed after retry: ${retryError.message}`);
+              }
+            } else {
+              const partialPlayer = client.manager.players.get(message.guild.id);
+              if (partialPlayer) {
+                try {
+                  await partialPlayer.destroy();
+                } catch (e) {
+                  if (client.manager.players.has(message.guild.id)) {
+                    client.manager.players.delete(message.guild.id);
+                  }
+                }
+              }
+
+              throw new Error(`Voice connection failed: ${createError.message}`);
+            }
+          }
+        } else if (player.textId !== message.channel.id) {
+          player.textId = message.channel.id;
+        }
+        return player;
+      };
+
+      const [, searchResult] = await Promise.all([ensurePlayer(), searchPromise]);
+
+      const currentQueueSize = player.queue.size;
+      const isPlaying = player.playing || player.paused;
+      let addedTracks = [];
+      let trackCounter = 0;
 
       if (!searchResult || !searchResult.tracks || !searchResult.tracks.length) {
         const errorDisplay = new TextDisplayBuilder()

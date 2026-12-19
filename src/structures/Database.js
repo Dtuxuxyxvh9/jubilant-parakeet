@@ -373,10 +373,44 @@ indexes.forEach(index => {
 
 const managers = {};
 
-const createManager = (tableName, primaryKey = 'id') => {
+const CACHE_TTL_MS = 5000;
+function createTtlCache(ttlMs = CACHE_TTL_MS) {
+    const store = new Map();
+    return {
+        get: (key) => {
+            const entry = store.get(key);
+            if (!entry) return undefined;
+            if (Date.now() > entry.exp) {
+                store.delete(key);
+                return undefined;
+            }
+            return entry.val;
+        },
+        set: (key, val) => {
+            if (store.size > 5000) store.clear();
+            store.set(key, { val, exp: Date.now() + ttlMs });
+        },
+        del: (key) => store.delete(key),
+        clear: () => store.clear(),
+    };
+}
+
+const createManager = (tableName, primaryKey = 'id', useCache = false) => {
+    const cache = useCache ? createTtlCache() : null;
+    const selectStmt = getStatement(`SELECT * FROM ${tableName} WHERE ${primaryKey} = ?`);
+    const existsStmt = getStatement(`SELECT 1 FROM ${tableName} WHERE ${primaryKey} = ?`);
+    const deleteStmt = getStatement(`DELETE FROM ${tableName} WHERE ${primaryKey} = ?`);
+    const allStmt = getStatement(`SELECT * FROM ${tableName}`);
+
     return {
         get: (pkValue) => {
-            return db.prepare(`SELECT * FROM ${tableName} WHERE ${primaryKey} = ?`).get(pkValue);
+            if (cache) {
+                const cached = cache.get(pkValue);
+                if (cached !== undefined) return cached;
+            }
+            const row = selectStmt.get(pkValue) || null;
+            if (cache) cache.set(pkValue, row);
+            return row;
         },
         set: (pkValue, data) => {
             const updates = [];
@@ -389,10 +423,10 @@ const createManager = (tableName, primaryKey = 'id') => {
                 params.push(val);
             }
 
-            const exists = db.prepare(`SELECT 1 FROM ${tableName} WHERE ${primaryKey} = ?`).get(pkValue);
+            const exists = existsStmt.get(pkValue);
             if (exists) {
                 params.push(pkValue);
-                db.prepare(`UPDATE ${tableName} SET ${updates.join(', ')} WHERE ${primaryKey} = ?`).run(...params);
+                getStatement(`UPDATE ${tableName} SET ${updates.join(', ')} WHERE ${primaryKey} = ?`).run(...params);
             } else {
                 const keys = [primaryKey, ...Object.keys(data).filter(k => k !== primaryKey)];
                 const vals = keys.map(k => {
@@ -400,14 +434,16 @@ const createManager = (tableName, primaryKey = 'id') => {
                     if (typeof v === 'object' && v !== null) v = serialize(v);
                     return v;
                 });
-                db.prepare(`INSERT INTO ${tableName} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...vals);
+                getStatement(`INSERT INTO ${tableName} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...vals);
             }
+            if (cache) cache.del(pkValue);
         },
         delete: (pkValue) => {
-            db.prepare(`DELETE FROM ${tableName} WHERE ${primaryKey} = ?`).run(pkValue);
+            deleteStmt.run(pkValue);
+            if (cache) cache.del(pkValue);
         },
         getAll: () => {
-            return db.prepare(`SELECT * FROM ${tableName}`).all();
+            return allStmt.all();
         }
     };
 };
@@ -461,14 +497,17 @@ managers.liked = {
     }
 };
 
+const noprefixCache = createTtlCache();
+
 managers.noprefix = {
     get: (userId, guildId = 'GLOBAL') => {
-        const row = db.prepare('SELECT * FROM noprefix WHERE userId = ? AND guildId = ?').get(userId, guildId);
+        const row = getStatement('SELECT * FROM noprefix WHERE userId = ? AND guildId = ?').get(userId, guildId);
         if (!row) return null;
         return { ...row, noprefix: !!row.noprefix };
     },
     set: (userId, guildId, status, expiresAt = null) => {
-        db.prepare('INSERT OR REPLACE INTO noprefix (userId, guildId, noprefix, expiresAt) VALUES (?, ?, ?, ?)').run(userId, guildId, status ? 1 : 0, expiresAt);
+        getStatement('INSERT OR REPLACE INTO noprefix (userId, guildId, noprefix, expiresAt) VALUES (?, ?, ?, ?)').run(userId, guildId, status ? 1 : 0, expiresAt);
+        noprefixCache.del(userId);
     },
     find: (filter = {}) => {
         let sql = 'SELECT * FROM noprefix';
@@ -498,6 +537,7 @@ managers.noprefix = {
         const keys = Object.keys(data);
         const vals = keys.map(k => typeof data[k] === 'boolean' ? (data[k] ? 1 : 0) : (data[k] instanceof Date ? data[k].toISOString() : data[k]));
         db.prepare(`INSERT INTO noprefix (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...vals);
+        if (data.userId) noprefixCache.del(data.userId);
     },
     updateOne: (filter, data) => {
         let sql = 'UPDATE noprefix SET ';
@@ -515,6 +555,7 @@ managers.noprefix = {
         }
         if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
         db.prepare(sql).run(...params);
+        noprefixCache.clear();
     },
     deleteOne: (filter) => {
         let sql = 'DELETE FROM noprefix';
@@ -526,6 +567,7 @@ managers.noprefix = {
         }
         if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
         db.prepare(sql).run(...params);
+        noprefixCache.clear();
     },
     deleteMany: (filter) => {
         let sql = 'DELETE FROM noprefix';
@@ -537,45 +579,72 @@ managers.noprefix = {
         }
         if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
         const res = db.prepare(sql).run(...params);
+        noprefixCache.clear();
         return { deletedCount: res.changes };
     },
     findExpired: (now) => {
-        return db.prepare('SELECT * FROM noprefix WHERE expiresAt IS NOT NULL AND expiresAt < ?').all(now);
+        return getStatement('SELECT * FROM noprefix WHERE expiresAt IS NOT NULL AND expiresAt < ?').all(now);
     },
     delete: (id) => {
-        db.prepare('DELETE FROM noprefix WHERE id = ?').run(id);
+        getStatement('DELETE FROM noprefix WHERE id = ?').run(id);
+        noprefixCache.clear();
     },
     getGlobal: (userId) => {
-        const row = db.prepare('SELECT * FROM noprefix WHERE userId = ? AND guildId = ? AND noprefix = 1').get(userId, 'GLOBAL');
-        if (!row) return null;
-        if (row.expiresAt && new Date(row.expiresAt) < new Date()) {
-            db.prepare('DELETE FROM noprefix WHERE id = ?').run(row.id);
+        const cached = noprefixCache.get(userId);
+        if (cached !== undefined) {
+            if (cached && cached.expiresAt && new Date(cached.expiresAt) < new Date()) {
+                getStatement('DELETE FROM noprefix WHERE id = ?').run(cached.id);
+                noprefixCache.set(userId, null);
+                return null;
+            }
+            return cached;
+        }
+        const row = getStatement('SELECT * FROM noprefix WHERE userId = ? AND guildId = ? AND noprefix = 1').get(userId, 'GLOBAL');
+        if (!row) {
+            noprefixCache.set(userId, null);
             return null;
         }
-        return { ...row, noprefix: !!row.noprefix };
+        if (row.expiresAt && new Date(row.expiresAt) < new Date()) {
+            getStatement('DELETE FROM noprefix WHERE id = ?').run(row.id);
+            noprefixCache.set(userId, null);
+            return null;
+        }
+        const result = { ...row, noprefix: !!row.noprefix };
+        noprefixCache.set(userId, result);
+        return result;
     }
 };
 
-managers.blacklist = createManager('blacklist', 'userId');
-managers.prefixes = createManager('prefixes', 'guildId');
+const ignoreChannelsCache = createTtlCache();
+
+managers.blacklist = createManager('blacklist', 'userId', true);
+managers.prefixes = createManager('prefixes', 'guildId', true);
 managers.ignorechannels = {
     get: (guildId, channelId) => {
-        return db.prepare('SELECT 1 FROM ignorechannels WHERE guildId = ? AND channelId = ?').get(guildId, channelId);
+        const key = `${guildId}:${channelId}`;
+        const cached = ignoreChannelsCache.get(key);
+        if (cached !== undefined) return cached;
+        const row = getStatement('SELECT 1 FROM ignorechannels WHERE guildId = ? AND channelId = ?').get(guildId, channelId) || null;
+        ignoreChannelsCache.set(key, row);
+        return row;
     },
     getForGuild: (guildId) => {
-        return db.prepare('SELECT * FROM ignorechannels WHERE guildId = ?').all(guildId);
+        return getStatement('SELECT * FROM ignorechannels WHERE guildId = ?').all(guildId);
     },
     add: (guildId, channelId) => {
-        db.prepare('INSERT OR IGNORE INTO ignorechannels (guildId, channelId) VALUES (?, ?)').run(guildId, channelId);
+        getStatement('INSERT OR IGNORE INTO ignorechannels (guildId, channelId) VALUES (?, ?)').run(guildId, channelId);
+        ignoreChannelsCache.del(`${guildId}:${channelId}`);
     },
     remove: (guildId, channelId) => {
-        db.prepare('DELETE FROM ignorechannels WHERE guildId = ? AND channelId = ?').run(guildId, channelId);
+        getStatement('DELETE FROM ignorechannels WHERE guildId = ? AND channelId = ?').run(guildId, channelId);
+        ignoreChannelsCache.del(`${guildId}:${channelId}`);
     },
     deleteForGuild: (guildId) => {
-        db.prepare('DELETE FROM ignorechannels WHERE guildId = ?').run(guildId);
+        getStatement('DELETE FROM ignorechannels WHERE guildId = ?').run(guildId);
+        ignoreChannelsCache.clear();
     }
 };
-managers.userpreferences = createManager('userpreferences', 'userId');
+managers.userpreferences = createManager('userpreferences', 'userId', true);
 managers.setup = createManager('setup', 'guildId');
 managers.twofourseven = createManager('twofourseven', 'guildId');
 managers.autorole = {
@@ -863,17 +932,31 @@ managers.rankPermissions = {
 
 
 
+const afkCache = createTtlCache();
+
 managers.afk = {
-    get: (guildId, userId) => db.prepare('SELECT * FROM afk WHERE guildId = ? AND userId = ?').get(guildId, userId)
-        || db.prepare("SELECT * FROM afk WHERE guildId = 'GLOBAL' AND userId = ?").get(userId)
-        || null,
+    get: (guildId, userId) => {
+        const key = `${guildId}:${userId}`;
+        const cached = afkCache.get(key);
+        if (cached !== undefined) return cached;
+        const row = getStatement('SELECT * FROM afk WHERE guildId = ? AND userId = ?').get(guildId, userId)
+            || getStatement("SELECT * FROM afk WHERE guildId = 'GLOBAL' AND userId = ?").get(userId)
+            || null;
+        afkCache.set(key, row);
+        return row;
+    },
     set: (guildId, userId, reason = 'No reason provided', since = Date.now()) => {
         db.transaction(() => {
-            db.prepare("DELETE FROM afk WHERE guildId = 'GLOBAL' AND userId = ?").run(userId);
-            db.prepare('INSERT OR REPLACE INTO afk (guildId, userId, reason, since) VALUES (?, ?, ?, ?)').run(guildId, userId, reason, since);
+            getStatement("DELETE FROM afk WHERE guildId = 'GLOBAL' AND userId = ?").run(userId);
+            getStatement('INSERT OR REPLACE INTO afk (guildId, userId, reason, since) VALUES (?, ?, ?, ?)').run(guildId, userId, reason, since);
         })();
+        afkCache.clear();
     },
-    delete: (guildId, userId) => db.prepare("DELETE FROM afk WHERE userId = ? AND guildId IN (?, 'GLOBAL')").run(userId, guildId)
+    delete: (guildId, userId) => {
+        const res = getStatement("DELETE FROM afk WHERE userId = ? AND guildId IN (?, 'GLOBAL')").run(userId, guildId);
+        afkCache.clear();
+        return res;
+    }
 };
 
 managers.roleAliases = {

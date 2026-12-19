@@ -104,7 +104,6 @@ module.exports = {
     }
 
     setInterval(() => {
-      const totalMembers = client.guilds.cache.reduce((acc, guild) => acc + guild.memberCount, 0);
       const statuses = [
         `Serving ${client.guilds.cache.size} Guilds | ${client.users.cache.size} Users`,
         `Use /help to get started`,
@@ -123,6 +122,6 @@ module.exports = {
         ],
         status: "online",
       });
-    }, 7000);
+    }, 30000);
   },
 };
