@@ -44,6 +44,32 @@ module.exports = {
         const action = parts[1];
         const ownerId = parts.slice(2).join('_');
 
+        if (action === 'missed') {
+            if (interaction.user.id !== ownerId) {
+                return interaction.reply({ content: 'These missed pings belong to someone else.', ephemeral: true });
+            }
+            const afkRow = client.db.afk.get(interaction.guildId, ownerId);
+            // The AFK may already be cleared; the button carries its original scope.
+            const scopeId = interaction.message.embeds?.[0]?.footer?.text?.match(/AFK_SCOPE:([^\s]+)/)?.[1]
+                || afkRow?.guildId
+                || interaction.guildId;
+            const rows = client.db.afk.getMissedPings(scopeId, ownerId);
+            if (!rows.length) {
+                return interaction.reply({ content: 'No missed pings were recorded for this AFK session.', ephemeral: true });
+            }
+            const lines = rows.slice(0, 20).map((row, index) =>
+                `**${index + 1}.** <@${row.mentionerId}> — **${row.count}** ping${row.count === 1 ? '' : 's'}`
+            );
+            const total = rows.reduce((sum, row) => sum + row.count, 0);
+            await interaction.reply({
+                content: `📨 **Missed Pings (${total})**\n${lines.join('\n')}`,
+                allowedMentions: { users: [] },
+                ephemeral: true
+            });
+            client.db.afk.clearMissedPings(scopeId, ownerId);
+            return;
+        }
+
         if (interaction.user.id !== ownerId) {
             return interaction.reply({ content: 'Only the person who started this AFK setup can use these buttons.', ephemeral: true });
         }
@@ -62,7 +88,7 @@ module.exports = {
         const reasonMatch = description.match(/\*\*Reason:\*\* ([\s\S]*)$/);
         const reason = (reasonMatch?.[1] || DEFAULT_REASON).replace(/\\([`*_~|])/g, '$1').slice(0, 400);
 
-        client.db.afk.set(interaction.user.id, scopeId, reason);
+        client.db.afk.set(scopeId, interaction.user.id, reason);
 
         const type = action === 'global' ? 'Global AFK' : 'Server AFK';
         const done = new EmbedBuilder()
