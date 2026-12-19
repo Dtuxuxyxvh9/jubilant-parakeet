@@ -73,55 +73,46 @@ module.exports = {
         }
 
 
-        let player = client.manager.players.get(guildId);
-        const channel = context.member.voice.channel;
-
-        if (!player) {
-            player = await client.manager.createPlayer({
-                guildId: guildId,
-                voiceId: channel.id,
-                textId: context.channel.id,
-                volume: 80,
-                deaf: true,
-            });
-        }
-
-        const node = [...client.manager.shoukaku.nodes.values()][0];
-        if (!node) {
+        const { hasAvailableNodes } = require("../../utils/nodeUtils");
+        if (!hasAvailableNodes(client.manager)) {
             const errorDisplay = new TextDisplayBuilder().setContent(`**${client.emoji.cross} No music node available**`);
             const container = new ContainerBuilder().addTextDisplayComponents(errorDisplay);
             const options = { components: [container], flags: MessageFlags.IsComponentsV2 };
             return isSlash ? context.editReply(options) : context.reply(options);
         }
 
-        const searchSongs = async (q) => {
-            let res = await player.search(q, { requester: author, engine: searchEngine });
-            if ((!res || !res.tracks || res.tracks.length === 0) && searchEngine !== 'ytsearch') {
-                res = await player.search(q, { requester: author, engine: 'ytsearch' });
-            }
+        let player = client.manager.players.get(guildId);
+        const channel = context.member.voice.channel;
+
+        const runLavalinkSearch = async (q) => {
+            const res = await client.manager.search(q, {
+                requester: author,
+                engine: searchEngine,
+                nodeName: player?.shoukaku?.node?.name,
+            });
             return res?.tracks || [];
         };
 
-        const searchArtists = async (q) => {
-            let res = await player.search(q, { requester: author, engine: searchEngine });
-            if ((!res || !res.tracks || res.tracks.length === 0) && searchEngine !== 'ytsearch') {
-                res = await player.search(q, { requester: author, engine: 'ytsearch' });
+        const ensurePlayer = async () => {
+            if (!player) {
+                player = await client.manager.createPlayer({
+                    guildId: guildId,
+                    voiceId: channel.id,
+                    textId: context.channel.id,
+                    volume: 80,
+                    deaf: true,
+                });
             }
-            return res?.tracks || [];
+            return player;
         };
 
-        const loadArtistTracks = async (artistQuery) => {
-            let res = await player.search(artistQuery, { requester: author, engine: searchEngine });
-            if ((!res || !res.tracks || res.tracks.length === 0) && searchEngine !== 'ytsearch') {
-                res = await player.search(artistQuery, { requester: author, engine: 'ytsearch' });
-            }
-            return res?.tracks || [];
-        };
-
+        const searchSongs = runLavalinkSearch;
+        const searchArtists = runLavalinkSearch;
+        const loadArtistTracks = runLavalinkSearch;
 
         let mode = 'songs';
         let view = 'list';
-        let songs = await searchSongs(query);
+        const [, songs] = await Promise.all([ensurePlayer(), searchSongs(query)]);
         let artists = [];
         let page = 0;
         const multiple = 5;

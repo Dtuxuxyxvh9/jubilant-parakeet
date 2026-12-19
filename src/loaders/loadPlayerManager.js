@@ -1,5 +1,5 @@
 const { Kazagumo, KazagumoTrack } = require("kazagumo");
-const { Connectors } = require("shoukaku");
+const { Connectors, Rest } = require("shoukaku");
 
 const searchEngines = {
   DEEZER: "dzsearch",
@@ -12,8 +12,8 @@ const searchEngines = {
   SOUNDCLOUD: "scsearch"
 };
 
-const DIRECT_PREFIX_REGEX = /^(ytsearch|ytmsearch|spsearch|amsearch|dzsearch|jssearch|gnsearch|scsearch|ytrec):/i;
-const fallbackEngines = ["ytsearch", "ytmsearch"];
+const DIRECT_PREFIX_REGEX = /^(ytsearch|ytmsearch|spsearch|amsearch|dzsearch|jssearch|gnsearch|scsearch|ytrec|sprec|screc):/i;
+const BARE_URL_REGEX = /^(?:www\.|music\.|open\.|m\.)?(?:youtube\.com|youtu\.be|spotify\.com|music\.apple\.com|deezer\.com|soundcloud\.com|jiosaavn\.com|gaana\.com)\//i;
 
 function toKazagumoDefaultEngine(source) {
   if (source === "ytmsearch" || source === "youtube_music") return "youtube_music";
@@ -30,8 +30,209 @@ function normalizeEngine(engineOrSource) {
   return cleaned || null;
 }
 
+function isSessionNotFoundError(err, endpoint = "") {
+  if (!err) return false;
+  if (err.status === 404) {
+    const msg = String(err.message || "").toLowerCase();
+    const errorLabel = String(err.error || "").toLowerCase();
+    return msg.includes("session not found") || errorLabel.includes("not found") || endpoint.includes("/sessions/");
+  }
+  return false;
+}
+
+/** Shoukaku REST subclass that auto-recovers expired Lavalink sessions on 404 errors. */
+class ResilientRest extends Rest {
+  constructor(node, options) {
+    super(node, options);
+    this._isRecovering = false;
+    this._recoveryPromise = null;
+  }
+
+  async recoverSession() {
+    if (this._isRecovering && this._recoveryPromise) {
+      return this._recoveryPromise;
+    }
+
+    const node = this.node;
+    this._isRecovering = true;
+    this._recoveryPromise = (async () => {
+      try {
+        console.warn(`[Music] Dead/expired Lavalink session detected on "${node.name}". Refreshing connection...`);
+        node.sessionId = null;
+        node.cleanupWebsocket?.();
+        node.state = 2; // DISCONNECTING
+
+        const connectPromise = node.connect().catch(() => {});
+        const readyPromise = new Promise((resolve) => {
+          let timer;
+          const cleanup = () => {
+            node.removeListener?.("ready", onReady);
+            node.removeListener?.("error", onError);
+            clearTimeout(timer);
+          };
+          const onReady = () => { cleanup(); resolve(true); };
+          const onError = () => { cleanup(); resolve(false); };
+          timer = setTimeout(() => { cleanup(); resolve(false); }, 8000);
+          timer.unref?.();
+          node.once?.("ready", onReady);
+          node.once?.("error", onError);
+        });
+
+        await Promise.race([connectPromise, readyPromise]);
+        const ok = Boolean(node.sessionId && node.state === 1);
+        if (ok) {
+          console.log(`[Music] Lavalink session recovered on "${node.name}" (sessionId: ${node.sessionId})`);
+        }
+        return ok;
+      } catch (err) {
+        console.error(`[Music] Failed to recover Lavalink session on "${node.name}":`, err);
+        return false;
+      } finally {
+        this._isRecovering = false;
+        this._recoveryPromise = null;
+      }
+    })();
+
+    return this._recoveryPromise;
+  }
+
+  async fetch(fetchOptions) {
+    try {
+      return await super.fetch(fetchOptions);
+    } catch (err) {
+      if (isSessionNotFoundError(err, fetchOptions?.endpoint || "")) {
+        void this.recoverSession();
+      }
+      throw err;
+    }
+  }
+
+  async getPlayers() {
+    try {
+      return await super.getPlayers();
+    } catch (err) {
+      if (err?.status === 404 || String(err?.message || "").toLowerCase().includes("session not found")) {
+        void this.recoverSession();
+        return [];
+      }
+      throw err;
+    }
+  }
+
+  async getPlayer(guildId) {
+    try {
+      return await super.getPlayer(guildId);
+    } catch (err) {
+      if (err?.status === 404) return null;
+      throw err;
+    }
+  }
+
+  async destroyPlayer(guildId) {
+    try {
+      return await super.destroyPlayer(guildId);
+    } catch (err) {
+      if (err?.status === 404 || String(err?.message || "").toLowerCase().includes("session not found")) {
+        return;
+      }
+      throw err;
+    }
+  }
+
+  async updatePlayer(data) {
+    const node = this.node;
+    if (!this.sessionId || node.state !== 1) {
+      await this.recoverSession();
+    }
+
+    try {
+      return await super.updatePlayer(data);
+    } catch (err) {
+      if (err?.status === 404 || String(err?.message || "").toLowerCase().includes("session not found")) {
+        const recovered = await this.recoverSession();
+        if (recovered) {
+          return await super.updatePlayer(data);
+        }
+      }
+      throw err;
+    }
+  }
+}
+
+// In-memory load balancer avoids extra /v4/sessions/.../players REST latency on every player/search.
+Kazagumo.prototype.getLeastUsedNode = async function (group) {
+  const nodes = [...this.shoukaku.nodes.values()];
+  const onlineNodes = nodes.filter(
+    (node) => node.state === 1 && Boolean(node.sessionId) && (!group || node.group === group)
+  );
+  if (!onlineNodes.length && group && !nodes.find((x) => x.group === group)) {
+    throw new Error(`There is no such group: ${group}`);
+  }
+  if (!onlineNodes.length) {
+    throw new Error(group ? `No nodes are online in ${group}` : "No nodes are online");
+  }
+  if (onlineNodes.length === 1) return onlineNodes[0];
+
+  const playerCounts = new Map();
+  for (const p of this.players.values()) {
+    const n = p.shoukaku?.node?.name;
+    if (n) playerCounts.set(n, (playerCounts.get(n) || 0) + 1);
+  }
+
+  return onlineNodes.reduce((leastNode, currentNode) =>
+    (playerCounts.get(currentNode.name) || 0) < (playerCounts.get(leastNode.name) || 0)
+      ? currentNode
+      : leastNode
+  );
+};
+
+function startMusicHeartbeat(client, manager) {
+  if (client._musicHeartbeatTimer) {
+    clearInterval(client._musicHeartbeatTimer);
+  }
+
+  const timer = setInterval(async () => {
+    if (!manager?.shoukaku?.nodes) return;
+
+    for (const [, node] of manager.shoukaku.nodes) {
+      try {
+        const ws = node.ws;
+        if (!ws || ws.readyState !== 1) {
+          if (node.state === 1) {
+            if (typeof node.rest?.recoverSession === "function") {
+              await node.rest.recoverSession();
+            } else {
+              node.sessionId = null;
+              node.cleanupWebsocket?.();
+              node.state = 2;
+              node.connect().catch(() => {});
+            }
+          }
+          continue;
+        }
+
+        try {
+          ws.ping?.();
+        } catch { /* ignore */ }
+
+        await node.rest.getLavalinkInfo?.().catch(() => null);
+      } catch { /* ignore */ }
+    }
+  }, 25_000);
+
+  timer.unref?.();
+  client._musicHeartbeatTimer = timer;
+}
+
 module.exports = function loadPlayerManager(client) {
   const configuredSource = normalizeEngine(client.config.node_source) || "ytsearch";
+  const nodeOptions = {
+    ...(client.config.node_options || {}),
+    structures: {
+      rest: ResilientRest,
+      ...(client.config.node_options?.structures || {}),
+    },
+  };
 
   const manager = new Kazagumo(
     {
@@ -43,18 +244,20 @@ module.exports = function loadPlayerManager(client) {
     },
     new Connectors.DiscordJS(client),
     client.config.nodes,
-    client.config.node_options
+    nodeOptions
   );
 
   manager.searchEngines = searchEngines;
 
   function resolveTargetNode(nodeName) {
+    const nodes = [...this.shoukaku.nodes.values()];
     if (nodeName) {
       const namedNode = this.shoukaku.nodes.get(nodeName);
-      if (namedNode && namedNode.state === 1) return namedNode;
+      if (namedNode && namedNode.state === 1 && namedNode.sessionId !== null) return namedNode;
     }
-    return [...this.shoukaku.nodes.values()].find((n) => n.state === 1)
-      || [...this.shoukaku.nodes.values()][0];
+    return nodes.find((n) => n.state === 1 && n.sessionId)
+      || nodes.find((n) => n.state === 1 && n.sessionId !== null)
+      || null;
   }
 
   function isUsableLavalinkResponse(res) {
@@ -74,6 +277,25 @@ module.exports = function loadPlayerManager(client) {
     ]).finally(() => clearTimeout(timer));
   }
 
+  async function resolveSearchQuery(node, rawResolveQuery, requester) {
+    const res = await resolveWithTimeout(node, rawResolveQuery);
+    if (!isUsableLavalinkResponse(res)) {
+      throw new Error(`No results for ${rawResolveQuery}`);
+    }
+    const processed = processSearchResult.call(this, res, requester);
+    if (!processed.tracks.length) {
+      throw new Error(`Empty tracks for ${rawResolveQuery}`);
+    }
+    return processed;
+  }
+
+  async function raceYouTubeEngines(node, queryTerm, requester) {
+    return Promise.any([
+      resolveSearchQuery.call(this, node, `ytsearch:${queryTerm}`, requester),
+      resolveSearchQuery.call(this, node, `ytmsearch:${queryTerm}`, requester),
+    ]).catch(() => null);
+  }
+
   manager.search = async function (query, options = {}) {
     if (!query || typeof query !== "string") {
       return { type: "SEARCH", tracks: [] };
@@ -82,16 +304,20 @@ module.exports = function loadPlayerManager(client) {
     const node = resolveTargetNode.call(this, options.nodeName);
     if (!node) return { type: "SEARCH", tracks: [] };
 
-    const rawQuery = query.trim().replace(/[<>]/g, "");
-    if (!rawQuery) return { type: "SEARCH", tracks: [] };
+    const stripped = query.trim().replace(/[<>]/g, "");
+    if (!stripped) return { type: "SEARCH", tracks: [] };
 
-    if (DIRECT_PREFIX_REGEX.test(rawQuery)) {
-      const res = await resolveWithTimeout(node, rawQuery);
+    if (DIRECT_PREFIX_REGEX.test(stripped)) {
+      const res = await resolveWithTimeout(node, stripped);
       if (isUsableLavalinkResponse(res)) {
         return processSearchResult.call(this, res, options.requester);
       }
       return { type: "SEARCH", tracks: [] };
     }
+
+    const rawQuery = BARE_URL_REGEX.test(stripped) && !/^https?:\/\//i.test(stripped)
+      ? `https://${stripped}`
+      : stripped;
 
     const ytIdRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
     const ytMatch = rawQuery.match(ytIdRegex);
@@ -101,21 +327,23 @@ module.exports = function loadPlayerManager(client) {
       ? `https://www.youtube.com/watch?v=${videoId}`
       : rawQuery;
 
-    const isUrl = /^https?:\/\//.test(cleanQuery);
+    const isUrl = /^https?:\/\//i.test(cleanQuery);
     const isYouTube = cleanQuery.includes("youtube.com") || cleanQuery.includes("youtu.be") || cleanQuery.includes("music.youtube.com");
 
     if (isYouTube) {
-      const strategies = videoId
-        ? [...new Set([rawQuery, cleanQuery, `ytsearch:${videoId}`, `ytmsearch:${videoId}`])]
-        : [cleanQuery, `ytsearch:${cleanQuery}`, `ytmsearch:${cleanQuery}`];
-
-      for (const q of strategies) {
-        const res = await resolveWithTimeout(node, q);
+      const urlCandidates = rawQuery !== cleanQuery ? [rawQuery, cleanQuery] : [cleanQuery];
+      for (const candidateUrl of urlCandidates) {
+        const res = await resolveWithTimeout(node, candidateUrl);
         if (isUsableLavalinkResponse(res)) {
           const result = processSearchResult.call(this, res, options.requester);
           if (result.tracks.length > 0) return result;
         }
       }
+
+      const fallbackTerm = videoId || cleanQuery;
+      const raced = await raceYouTubeEngines.call(this, node, fallbackTerm, options.requester);
+      if (raced) return raced;
+
       return { type: "SEARCH", tracks: [] };
     }
 
@@ -128,15 +356,20 @@ module.exports = function loadPlayerManager(client) {
     }
 
     const requestedEngine = normalizeEngine(options.engine || options.source) || "ytsearch";
-    const searchEngineList = [...new Set([requestedEngine, ...fallbackEngines].filter(Boolean))];
+    const isDefaultYt = requestedEngine === "ytsearch" || requestedEngine === "ytmsearch";
 
-    for (const engine of searchEngineList) {
-      const searchQuery = engine.includes(":") ? cleanQuery : `${engine}:${cleanQuery}`;
-      const searchRes = await resolveWithTimeout(node, searchQuery);
-      if (isUsableLavalinkResponse(searchRes)) {
-        const result = processSearchResult.call(this, searchRes, options.requester);
-        if (result.tracks.length > 0) return result;
-      }
+    if (!isDefaultYt) {
+      const preferredQuery = requestedEngine.includes(":") ? cleanQuery : `${requestedEngine}:${cleanQuery}`;
+      const preferredRes = await resolveSearchQuery.call(this, node, preferredQuery, options.requester).catch(() => null);
+      if (preferredRes) return preferredRes;
+    }
+
+    const racedYt = await raceYouTubeEngines.call(this, node, cleanQuery, options.requester);
+    if (racedYt) return racedYt;
+
+    if (requestedEngine !== "scsearch") {
+      const scRes = await resolveSearchQuery.call(this, node, `scsearch:${cleanQuery}`, options.requester).catch(() => null);
+      if (scRes) return scRes;
     }
 
     return { type: "SEARCH", tracks: [] };
@@ -196,6 +429,7 @@ module.exports = function loadPlayerManager(client) {
   manager.shoukaku.on("error", (name, error) => console.log(`[Lavalink-Core] ${name} ERROR: ${error}`));
   manager.shoukaku.on("close", (name, code, reason) => console.log(`[Lavalink-Core] ${name} CLOSED (Code: ${code}, Reason: ${reason})`));
 
+  startMusicHeartbeat(client, manager);
   client.manager = manager;
   return manager;
 };

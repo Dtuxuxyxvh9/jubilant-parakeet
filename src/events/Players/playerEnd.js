@@ -37,7 +37,7 @@ module.exports = {
         const history = player.data?.get("history") || [];
 
         const extractCoreName = (title) => {
-          let core = title.toLowerCase();
+          let core = String(title || '').toLowerCase();
           core = core.replace(/\(.*?\)/g, '').replace(/\[.*?\]/g, '');
           core = core.replace(/official|video|audio|lyric|lyrics|music|song|full|hd|4k|8k|version|remix|edit|remaster/gi, '');
           core = core.replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
@@ -59,77 +59,61 @@ module.exports = {
           return similarity > 0.6;
         };
 
-        const cleanAuthor = track.author.replace(/\s*-\s*Topic\s*$/i, '').trim();
-        const cleanTitle = track.title.replace(/\(.*?\)/g, '').replace(/\[.*?\]/g, '').trim();
+        const cleanAuthor = String(track.author || '').replace(/\s*-\s*Topic\s*$/i, '').trim();
+        const cleanTitle = String(track.title || '').replace(/\(.*?\)/g, '').replace(/\[.*?\]/g, '').trim();
+        const textQuery = `${cleanAuthor} ${cleanTitle}`.trim();
 
-        let recommendations = [];
+        let result = null;
+        const isSpotify = track.sourceName === 'spotify' || track.uri?.includes('spotify');
 
-        try {
-          const LastFM = require("../../utils/lastfm");
-          const lastfm = new LastFM(client);
-          recommendations = await lastfm.getSimilarTracks(cleanAuthor, cleanTitle, 10);
+        if (isSpotify && track.identifier) {
+          result = await client.manager.search(`sprec:seed_tracks=${track.identifier}`, { requester: client.user }).catch(() => null);
+        }
 
-          if (recommendations.length === 0) {
-            const similarArtists = await lastfm.getSimilarArtists(cleanAuthor, 3);
-            for (const artist of similarArtists) {
-              const artistTracks = await lastfm.getTopTracks(artist, 3);
-              recommendations.push(...artistTracks);
+        if (!result?.tracks?.length) {
+          const isYouTube = track.sourceName === 'youtube' || track.sourceName === 'youtube_music';
+          let ytQuery = '';
+
+          if (isYouTube && track.identifier) {
+            ytQuery = `https://www.youtube.com/watch?v=${track.identifier}&list=RD${track.identifier}`;
+          } else if (textQuery) {
+            const ytText = await client.manager.search(`ytsearch:${textQuery}`, { requester: client.user }).catch(() => null);
+            if (ytText?.tracks?.length) {
+              const fbId = ytText.tracks[0].identifier;
+              ytQuery = `https://www.youtube.com/watch?v=${fbId}&list=RD${fbId}`;
+            } else {
+              result = await client.manager.search(`scsearch:${textQuery}`, { requester: client.user }).catch(() => null);
             }
           }
 
-          recommendations = recommendations.sort(() => Math.random() - 0.5);
-        } catch (err) {
-          console.error("Last.fm error:", err);
-        }
-
-        const searchQueries = recommendations.map(r => `${r.author} ${r.title}`);
-
-        let engines = ["ytsearch", "ytmsearch", "scsearch", "spsearch", "amsearch", "dzsearch", "jssearch", "gnsearch"];
-        try {
-          const userId = track.requester?.id || track.requester;
-          const userPref = client.db.userpreferences.get(userId);
-          if (userPref && userPref.musicSource) {
-            engines = [userPref.musicSource, ...engines.filter(e => e !== userPref.musicSource)];
+          if (ytQuery) {
+            result = await client.manager.search(ytQuery, { requester: client.user }).catch(() => null);
           }
-        } catch (err) { }
 
-        const findTrack = async (query) => {
-          for (const engine of engines.slice(0, 2)) {
-            try {
-              const result = await client.manager.search(query, { engine, requester: client.user });
-              if (result && result.tracks && result.tracks.length > 0) {
-                const found = result.tracks.find(t => {
-                  const inHistory = history.some(h => h.uri === t.uri || h.identifier === t.identifier || isSimilarTitle(h.title, t.title));
-                  const isCurrent = t.uri === track.uri || t.identifier === track.identifier || isSimilarTitle(t.title, track.title);
-                  return !inHistory && !isCurrent;
-                });
-                if (found) return found;
-              }
-            } catch (e) { continue; }
-          }
-          return null;
-        };
-
-        let nextTrack = null;
-        if (searchQueries.length > 0) {
-
-          const searchPromises = searchQueries.slice(0, 3).map(query => findTrack(query));
-          const results = await Promise.all(searchPromises);
-          nextTrack = results.find(t => t !== null);
-
-          if (!nextTrack && searchQueries.length > 3) {
-            for (let i = 3; i < searchQueries.length; i++) {
-              nextTrack = await findTrack(searchQueries[i]);
-              if (nextTrack) break;
-            }
+          if (!result?.tracks?.length && textQuery) {
+            result = await client.manager.search(`scsearch:${textQuery}`, { requester: client.user }).catch(() => null);
           }
         }
 
-        if (nextTrack) {
-          player.queue.add(nextTrack);
-          if (!player.playing && !player.paused) await player.play();
-        } else {
-          console.log(`[Autoplay Test] No tracks found for queries: ${searchQueries.join(', ')}`);
+        if (result?.tracks?.length) {
+          let candidates = result.tracks.filter(t => {
+            const inHistory = history.some(h => h.uri === t.uri || h.identifier === t.identifier || isSimilarTitle(h.title, t.title));
+            const isCurrent = t.uri === track.uri || t.identifier === track.identifier || isSimilarTitle(t.title, track.title);
+            return !inHistory && !isCurrent;
+          });
+
+          if (candidates.length === 0) {
+            candidates = result.tracks.filter(t => t.identifier !== track.identifier);
+          }
+          if (candidates.length === 0) {
+            candidates = result.tracks;
+          }
+
+          const nextTrack = candidates[Math.floor(Math.random() * Math.min(candidates.length, 5))];
+          if (nextTrack) {
+            player.queue.add(nextTrack);
+            if (!player.playing && !player.paused) await player.play();
+          }
         }
       }
     } catch (error) {

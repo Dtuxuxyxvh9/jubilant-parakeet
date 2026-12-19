@@ -126,6 +126,25 @@ const spotifySecret =
   fileConfig.spotify?.clientSecret ||
   "";
 
+function normalizeSecondsTimeout(value, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  return num >= 1000 ? Math.max(1, Math.round(num / 1000)) : num;
+}
+
+const rawNodeOptions = {
+  moveOnDisconnect: true,
+  resume: true,
+  resumeTimeout: 60,
+  resumeByLibrary: true,
+  reconnectTries: 500,
+  reconnectInterval: 15,
+  restTimeout: 60,
+  voiceConnectionTimeout: 60,
+  userAgent: "Groove",
+  ...(fileConfig.node_options || {}),
+};
+
 const config = {
   ...fileConfig,
   token,
@@ -155,16 +174,10 @@ const config = {
   },
   nodes: parseNodes(fileConfig.nodes),
   node_options: {
-    moveOnDisconnect: true,
-    resume: true,
-    resumeTimeout: 60,
-    resumeByLibrary: true,
-    reconnectTries: 15,
-    reconnectInterval: 10,
-    restTimeout: 60000,
-    voiceConnectionTimeout: 30000,
-    userAgent: "Groove",
-    ...(fileConfig.node_options || {}),
+    ...rawNodeOptions,
+    reconnectInterval: normalizeSecondsTimeout(rawNodeOptions.reconnectInterval, 15),
+    restTimeout: normalizeSecondsTimeout(rawNodeOptions.restTimeout, 60),
+    voiceConnectionTimeout: normalizeSecondsTimeout(rawNodeOptions.voiceConnectionTimeout, 60),
   },
   parseBoolean,
 };

@@ -70,11 +70,15 @@ module.exports = {
         requester: interaction.user
       });
 
+      let autoTimer;
       const timeoutPromise = new Promise((resolve) => {
-        setTimeout(() => resolve({ tracks: [] }), 2500);
+        autoTimer = setTimeout(() => resolve({ tracks: [] }), 2500);
+        autoTimer.unref?.();
       });
 
-      const searchResult = await Promise.race([searchPromise, timeoutPromise]);
+      const searchResult = await Promise.race([searchPromise, timeoutPromise]).finally(() => {
+        clearTimeout(autoTimer);
+      });
 
       const tracks = searchResult.tracks || [];
 
@@ -161,7 +165,7 @@ module.exports = {
       const markdownMatch = query.match(/\[.*?\]\((https?:\/\/.*?)\)/);
       if (markdownMatch) query = markdownMatch[1];
 
-      const isUrl = /^https?:\/\//.test(query);
+      const isUrl = /^(?:https?:\/\/|(?:www\.|music\.|open\.|m\.)?(?:youtube\.com|youtu\.be|spotify\.com|music\.apple\.com|deezer\.com|soundcloud\.com|jiosaavn\.com|gaana\.com)\/)/i.test(query);
       let searchEngine = 'ytsearch';
 
       if (!isUrl) {
@@ -172,17 +176,22 @@ module.exports = {
       }
 
       let player = client.manager.players.get(interaction.guild.id);
+      const botVcId = interaction.guild.members.me?.voice?.channelId;
       if (player && player.voiceId !== channel.id) {
-        const errorDisplay = new TextDisplayBuilder()
-          .setContent(`**${client.emoji.warn} I'm already connected to a different voice channel.**`);
+        if (botVcId === channel.id) {
+          player.setVoiceChannel(channel.id);
+        } else {
+          const errorDisplay = new TextDisplayBuilder()
+            .setContent(`**${client.emoji.warn} I'm already connected to a different voice channel.**`);
 
-        const container = new ContainerBuilder()
-          .addTextDisplayComponents(errorDisplay);
+          const container = new ContainerBuilder()
+            .addTextDisplayComponents(errorDisplay);
 
-        return interaction.editReply({
-          components: [container],
-          flags: MessageFlags.IsComponentsV2
-        });
+          return interaction.editReply({
+            components: [container],
+            flags: MessageFlags.IsComponentsV2
+          });
+        }
       }
 
       const searchPromise = client.manager.search(query, {
@@ -699,29 +708,34 @@ module.exports = {
 
 
       player = client.manager.players.get(message.guild.id);
+      const botVcId = message.guild.members.me?.voice?.channelId;
       if (player && player.voiceId !== channel.id) {
-        const errorDisplay = new TextDisplayBuilder()
-          .setContent(`**${client.emoji.warn} I'm already connected to a different voice channel.**`);
+        if (botVcId === channel.id) {
+          player.setVoiceChannel(channel.id);
+        } else {
+          const errorDisplay = new TextDisplayBuilder()
+            .setContent(`**${client.emoji.warn} I'm already connected to a different voice channel.**`);
 
-        const container = new ContainerBuilder()
-          .addTextDisplayComponents(errorDisplay);
+          const container = new ContainerBuilder()
+            .addTextDisplayComponents(errorDisplay);
 
-        try {
-          return await message.reply({
-            components: [container],
-            flags: MessageFlags.IsComponentsV2
-          });
-        } catch (e) {
-          return await message.channel.send({
-            components: [container],
-            flags: MessageFlags.IsComponentsV2
-          }).catch(() => null);
+          try {
+            return await message.reply({
+              components: [container],
+              flags: MessageFlags.IsComponentsV2
+            });
+          } catch (e) {
+            return await message.channel.send({
+              components: [container],
+              flags: MessageFlags.IsComponentsV2
+            }).catch(() => null);
+          }
         }
       }
 
       let searchPromise = Promise.resolve({ tracks: [] });
       if (query) {
-        const isUrl = /^https?:\/\//.test(query);
+        const isUrl = /^(?:https?:\/\/|(?:www\.|music\.|open\.|m\.)?(?:youtube\.com|youtu\.be|spotify\.com|music\.apple\.com|deezer\.com|soundcloud\.com|jiosaavn\.com|gaana\.com)\/)/i.test(query);
         let searchEngine = 'ytsearch';
 
         try {
@@ -866,35 +880,22 @@ module.exports = {
         }
       }
 
-      if (player && !player.playing && !player.paused) {
-        const lastActivity = player.data?.get('lastActivityTime') || player.data?.get('monitorStartTime');
-        const idleDuration = lastActivity ? Date.now() - lastActivity : 0;
+      if (!player.playing && !player.paused) {
+        try {
+          await player.play();
+        } catch (playError) {
+          const { handleSessionError, recreatePlayer } = require("../../utils/playerUtils");
 
-        if (idleDuration > 5 * 60 * 1000) {
-          try {
-            const { getVoiceConnection } = require('@discordjs/voice');
-            const connection = getVoiceConnection(message.guild.id);
-
-            if (connection) {
-              connection.rejoin({
-                channelId: channel.id,
-                selfDeaf: true,
-                selfMute: false,
-              });
-
-              client.logger?.log(
-                `[Play] Refreshed stale voice connection for guild ${message.guild.id}`,
-                'info'
-              );
+          if (await handleSessionError(playError, player, client)) {
+            player = await recreatePlayer(client, message.guild.id, channel.id, message.channel.id);
+            for (const entry of addedTracks) {
+              player.queue.add(entry.track);
             }
-          } catch (refreshError) {
-            console.error('Failed to refresh connection:', refreshError);
+            await player.play();
+          } else {
+            throw playError;
           }
         }
-      }
-
-      if (!player.playing && !player.paused) {
-        await player.play();
       }
 
       if (searchResult.type === "PLAYLIST") {

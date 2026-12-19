@@ -4,11 +4,23 @@ const {
   MessageFlags
 } = require("discord.js");
 
+const scRetryGuilds = new Set();
+
+function sendPlayerNotice(channel, text) {
+  if (!channel) return;
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
+  channel.send({
+    components: [container],
+    flags: MessageFlags.IsComponentsV2
+  }).catch(() => null);
+}
+
 module.exports = {
   name: "playerException",
   run: async (client, player, reason) => {
     try {
-      client.logger.log(
+      client.logger?.log(
         `Player Exception: ${JSON.stringify(reason)}`,
         "error"
       );
@@ -16,94 +28,53 @@ module.exports = {
       const guild = client.guilds.cache.get(player.guildId);
       if (!guild) return;
       const channel = client.channels.cache.get(player.textId);
-      const currentTrack = player.queue.current;
+      const failedTrack = player.queue?.current || player.queue?.previous?.[0];
 
-      if (reason.exception?.cause?.includes("ScriptExtractionException")) {
-        if (currentTrack) {
-          const searchQuery = `${currentTrack.title} ${currentTrack.author}`;
-          let searchResult = await client.manager.search(searchQuery, {
-            engine: "ytmsearch",
-            requester: currentTrack.requester,
-          });
+      if (failedTrack && !scRetryGuilds.has(player.guildId)) {
+        const searchQuery = `${failedTrack.author || ""} ${failedTrack.title || ""}`.trim();
+        scRetryGuilds.add(player.guildId);
 
-          if (!searchResult.tracks.length) {
-            searchResult = await client.manager.search(searchQuery, {
-              engine: "spsearch",
-              requester: currentTrack.requester,
-            });
-          }
+        const cleanupTimer = setTimeout(() => scRetryGuilds.delete(player.guildId), 5000);
+        cleanupTimer.unref?.();
 
-          if (!searchResult.tracks.length) {
-            searchResult = await client.manager.search(searchQuery, {
+        try {
+          if (searchQuery) {
+            const scResult = await client.manager.search(`scsearch:${searchQuery}`, {
               engine: "scsearch",
-              requester: currentTrack.requester,
+              requester: failedTrack.requester || client.user,
             });
-          }
 
-          if (searchResult.tracks.length > 0) {
-            if (channel) {
-              const fallbackDisplay = new TextDisplayBuilder()
-                .setContent(`**${client.emoji.warn} YouTube restricted → using alternative source!**`);
+            if (scResult?.tracks?.length > 0) {
+              const scTrack = scResult.tracks[0];
+              player.queue.unshift(scTrack);
+              if (!player.playing && !player.paused) {
+                await player.play();
+              } else {
+                player.skip();
+              }
 
-              const container = new ContainerBuilder()
-                .addTextDisplayComponents(fallbackDisplay);
-
-              channel
-                .send({
-                  components: [container],
-                  flags: MessageFlags.IsComponentsV2
-                })
-                .catch(() => null);
+              sendPlayerNotice(
+                channel,
+                `**${client.emoji.warn} Stream restricted → playing **${scTrack.title}** from SoundCloud!**`
+              );
+              return;
             }
-
-            player.queue.unshift(searchResult.tracks[0]);
-            player.skip();
-            return;
           }
+        } catch (fallbackErr) {
+          client.logger?.log(`SoundCloud fallback error: ${fallbackErr.message}`, "error");
         }
+      }
 
-        if (channel) {
-          const blockedDisplay = new TextDisplayBuilder()
-            .setContent(
-              `**${client.emoji.error} Couldn't play this track [YouTube blocked].**\n` +
-              `**${client.emoji.info} Skipping...**`
-            );
-
-          const container = new ContainerBuilder()
-            .addTextDisplayComponents(blockedDisplay);
-
-          channel
-            .send({
-              components: [container],
-              flags: MessageFlags.IsComponentsV2
-            })
-            .catch(() => null);
-        }
-
-        if (player.queue.length > 0) {
-          player.skip();
-        }
-        return;
+      if (player.data?.get("autoplay")) {
+        player.data.delete("autoplay");
       }
 
       if (player && !player.destroyed) {
-        if (channel) {
-          const errorDisplay = new TextDisplayBuilder()
-            .setContent(
-              `**${client.emoji.warn} Playback error occurred.**\n` +
-              `**${client.emoji.info} Skipping track...**`
-            );
-
-          const container = new ContainerBuilder()
-            .addTextDisplayComponents(errorDisplay);
-
-          channel
-            .send({
-              components: [container],
-              flags: MessageFlags.IsComponentsV2
-            })
-            .catch(() => null);
-        }
+        sendPlayerNotice(
+          channel,
+          `**${client.emoji.warn} Playback error occurred.**\n` +
+          `**${client.emoji.info} ${player.queue.length > 0 ? "Skipping track..." : "Stopping player..."}**`
+        );
 
         if (player.queue.length > 0) {
           player.skip();
@@ -121,7 +92,7 @@ module.exports = {
         }
       }
     } catch (err) {
-      client.logger.log(
+      client.logger?.log(
         `Error handling player exception: ${err.message}`,
         "error"
       );
