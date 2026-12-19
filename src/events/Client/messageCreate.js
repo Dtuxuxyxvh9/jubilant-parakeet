@@ -5,7 +5,10 @@ const {
   ContainerBuilder,
   TextDisplayBuilder,
   SeparatorBuilder,
-  MessageFlags
+  MessageFlags,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle
 } = require("discord.js");
 const cooldowns = new Map();
 
@@ -17,15 +20,47 @@ module.exports = {
 
     const guildPrefix = client.db.prefixes.get(message.guild.id)?.prefix || client.prefix;
 
-    // AFK: notify when mentioned and clear the author's AFK on their next normal message.
+    // AFK: track missed pings and show a welcome-back summary.
     try {
       const ownAfk = client.db.afk.get(message.guild.id, message.author.id);
       if (ownAfk) {
         const afkCommandPattern = new RegExp(`^(?:${guildPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|<@!?${client.user.id}>\\s*)(?:afk|away)(?:\\s|$)`, 'i');
         if (!afkCommandPattern.test(message.content.trim())) {
+          const scopeId = ownAfk.guildId || message.guild.id;
+          const missed = client.db.afk.getMissedPings(scopeId, message.author.id);
+          const totalMissed = missed.reduce((sum, row) => sum + row.count, 0);
+          const elapsedMs = Math.max(0, Date.now() - Number(ownAfk.since || Date.now()));
+          const seconds = Math.floor(elapsedMs / 1000);
+          const duration = seconds < 60 ? `${seconds}s`
+            : seconds < 3600 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+            : `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+
           client.db.afk.delete(message.guild.id, message.author.id);
-          message.reply({
-            content: `Welcome back, ${message.author}! I removed your AFK status.`,
+
+          const welcome = new EmbedBuilder()
+            .setColor('#57F287')
+            .setTitle('🐰 Welcome back!')
+            .setDescription(
+              `**Away for:** ${duration} (<t:${Math.floor(Number(ownAfk.since) / 1000)}:R> • ${scopeId === 'GLOBAL' ? 'Global AFK' : 'Server AFK'})\n` +
+              `**Reason:** ${ownAfk.reason || 'No reason provided.'}`
+            )
+            .setThumbnail(message.author.displayAvatarURL({ dynamic: true }))
+            .setTimestamp();
+
+          const components = [];
+          if (totalMissed > 0) {
+            welcome.setFooter({ text: `AFK_SCOPE:${scopeId}` });
+            components.push(new ActionRowBuilder().addComponents(
+              new ButtonBuilder()
+                .setCustomId(`afk_missed_${message.author.id}`)
+                .setLabel(`📨 Missed Pings (${totalMissed})`)
+                .setStyle(ButtonStyle.Secondary)
+            ));
+          }
+
+          await message.reply({
+            embeds: [welcome],
+            components,
             allowedMentions: { repliedUser: false }
           }).catch(() => null);
         }
@@ -35,6 +70,10 @@ module.exports = {
         if (userId === message.author.id) continue;
         const afk = client.db.afk.get(message.guild.id, userId);
         if (!afk) continue;
+
+        const scopeId = afk.guildId || message.guild.id;
+        client.db.afk.addMissedPing(scopeId, userId, message.author.id, message.guild.id, message.channel.id);
+
         message.reply({
           content: `<:senpai_dil:1578132700957511790> <@${userId}> is currently AFK: **${afk.reason || 'No reason provided.'}** • AFK <t:${Math.floor(afk.since / 1000)}:R>`,
           allowedMentions: { users: [], repliedUser: false }
@@ -43,7 +82,6 @@ module.exports = {
     } catch (afkError) {
       console.error('[AFK Error]', afkError);
     }
-
     try {
       if (client.automod) client.automod.handleMessage(message);
     } catch (err) {
