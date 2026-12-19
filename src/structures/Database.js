@@ -212,6 +212,19 @@ const tables = [
         `
     },
     {
+        name: 'afk_missed_pings',
+        schema: `
+            afkScopeId TEXT NOT NULL,
+            afkUserId TEXT NOT NULL,
+            mentionerId TEXT NOT NULL,
+            guildId TEXT,
+            channelId TEXT,
+            count INTEGER DEFAULT 1,
+            lastAt INTEGER,
+            PRIMARY KEY (afkScopeId, afkUserId, mentionerId)
+        `
+    },
+    {
         name: 'roleAliases',
         schema: `
             guildId TEXT NOT NULL,
@@ -363,7 +376,8 @@ const indexes = [
     'CREATE INDEX IF NOT EXISTS idx_giveaways_guildId ON giveaways(guildId)',
     'CREATE INDEX IF NOT EXISTS idx_giveaways_ended ON giveaways(ended)',
     'CREATE INDEX IF NOT EXISTS idx_invites_guildId_userId ON invites(guildId, userId)',
-    'CREATE INDEX IF NOT EXISTS idx_premium_guildId ON premium(guildId)'
+    'CREATE INDEX IF NOT EXISTS idx_premium_guildId ON premium(guildId)',
+    'CREATE INDEX IF NOT EXISTS idx_afk_missed_user ON afk_missed_pings(afkScopeId, afkUserId)'
 ];
 
 indexes.forEach(index => {
@@ -948,6 +962,7 @@ managers.afk = {
     set: (guildId, userId, reason = 'No reason provided', since = Date.now()) => {
         db.transaction(() => {
             getStatement("DELETE FROM afk WHERE guildId = 'GLOBAL' AND userId = ?").run(userId);
+            getStatement('DELETE FROM afk_missed_pings WHERE afkUserId = ?').run(userId);
             getStatement('INSERT OR REPLACE INTO afk (guildId, userId, reason, since) VALUES (?, ?, ?, ?)').run(guildId, userId, reason, since);
         })();
         afkCache.clear();
@@ -956,6 +971,28 @@ managers.afk = {
         const res = getStatement("DELETE FROM afk WHERE userId = ? AND guildId IN (?, 'GLOBAL')").run(userId, guildId);
         afkCache.clear();
         return res;
+    },
+    addMissedPing: (afkScopeId, afkUserId, mentionerId, guildId, channelId) => {
+        db.prepare(`
+            INSERT INTO afk_missed_pings
+                (afkScopeId, afkUserId, mentionerId, guildId, channelId, count, lastAt)
+            VALUES (?, ?, ?, ?, ?, 1, ?)
+            ON CONFLICT(afkScopeId, afkUserId, mentionerId)
+            DO UPDATE SET count = count + 1, guildId = excluded.guildId,
+                channelId = excluded.channelId, lastAt = excluded.lastAt
+        `).run(afkScopeId, afkUserId, mentionerId, guildId, channelId, Date.now());
+    },
+    getMissedPings: (afkScopeId, afkUserId) => {
+        return db.prepare(`
+            SELECT mentionerId, guildId, channelId, count, lastAt
+            FROM afk_missed_pings
+            WHERE afkScopeId = ? AND afkUserId = ?
+            ORDER BY count DESC, lastAt DESC
+        `).all(afkScopeId, afkUserId);
+    },
+    clearMissedPings: (afkScopeId, afkUserId) => {
+        return db.prepare('DELETE FROM afk_missed_pings WHERE afkScopeId = ? AND afkUserId = ?')
+            .run(afkScopeId, afkUserId);
     }
 };
 
