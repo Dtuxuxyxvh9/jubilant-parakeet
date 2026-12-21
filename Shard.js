@@ -25,8 +25,6 @@ let latestStats = {
 };
 
 let statsRefreshing = false;
-let latestTopServers = [];
-let serversRefreshing = false;
 
 async function refreshStats() {
   if (statsRefreshing) return;
@@ -67,35 +65,6 @@ async function refreshStats() {
   }
 }
 
-
-async function refreshTopServers() {
-  if (serversRefreshing) return;
-  serversRefreshing = true;
-  try {
-    const clusterServers = await manager.broadcastEval((client) => {
-      if (!client.isReady()) return [];
-      return client.guilds.cache.map((guild) => ({
-        id: guild.id,
-        name: guild.name,
-        memberCount: guild.memberCount || 0,
-        icon: guild.iconURL({ extension: "png", size: 256 }),
-        banner: guild.bannerURL({ extension: "png", size: 1024 }),
-        invite: guild.vanityURLCode ? `https://discord.gg/${guild.vanityURLCode}` : null,
-      }));
-    });
-
-    latestTopServers = clusterServers
-      .flat()
-      .filter((guild) => guild && guild.id && guild.name)
-      .sort((a, b) => b.memberCount - a.memberCount)
-      .slice(0, 24);
-  } catch (error) {
-    console.error("[Servers API] Could not collect server list:", error.message);
-  } finally {
-    serversRefreshing = false;
-  }
-}
-
 const server = http.createServer((req, res) => {
   const origin = req.headers.origin;
   if (origin === WEBSITE_ORIGIN) {
@@ -127,11 +96,6 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify(latestStats));
   }
 
-  if (req.url === "/api/top-servers") {
-    res.writeHead(200);
-    return res.end(JSON.stringify({ servers: latestTopServers, updatedAt: new Date().toISOString() }));
-  }
-
   res.writeHead(404);
   res.end(JSON.stringify({ error: "Not found" }));
 });
@@ -147,6 +111,4 @@ manager.on("clusterCreate", (cluster) => {
 manager.spawn({ timeout: -1 });
 
 setInterval(refreshStats, 15000);
-setInterval(refreshTopServers, 60000);
 refreshStats();
-refreshTopServers();
