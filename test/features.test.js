@@ -425,3 +425,11 @@ test('restrict and disable enforce per-channel and server-wide rules on prefix a
     assert.match(JSON.stringify(lockMsg.sent[0]), /cannot be disabled/);
     assert.equal(stores.getCommandRules(ids.guild).disabled.restrict, undefined);
 });
+
+test('ship card disables pings via allowedMentions', async () => {
+    const client = makeFakeClient();
+    const msg = makeFakeMessage(client, { content: `.ship <@${ids.user}>` });
+    await onMessage(msg);
+    assert.equal(msg.sent.length, 1);
+    assert.deepEqual(msg.sent[0].allowedMentions, { parse: [], repliedUser: false });
+});

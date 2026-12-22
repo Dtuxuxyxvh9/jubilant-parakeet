@@ -77,7 +77,7 @@ async function runShip(source, args = []) {
     return respond(source, {
         components: [c],
         flags: views.V2,
-        allowedMentions: { users: [...new Set([actor.id, user1.id, user2.id])], repliedUser: false },
+        allowedMentions: { parse: [], repliedUser: false },
     });
 }
 
