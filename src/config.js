@@ -1,185 +1,183 @@
-const fs = require('fs');
-const path = require('path');
+'use strict';
 
-try {
-  require('dotenv').config();
-} catch (_) {}
+const fs = require('node:fs');
+const path = require('node:path');
 
-const jsonConfig = path.join(__dirname, 'config.json');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
-function parseBoolean(value) {
-  if (typeof value === "string") {
-    value = value.trim().toLowerCase();
-  }
-  switch (value) {
-    case true:
-    case "true":
-      return true;
-    default:
-      return false;
-  }
+function loadFallbackJson() {
+    const file = path.join(__dirname, 'config.json');
+    if (!fs.existsSync(file)) return {};
+    try {
+        delete require.cache[require.resolve(file)];
+        const parsed = require(file);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
 }
 
-function loadFileConfig() {
-  if (!fs.existsSync(jsonConfig)) {
-    return {};
-  }
+const fileConfig = loadFallbackJson();
 
-  try {
-    delete require.cache[require.resolve(jsonConfig)];
-    const parsed = require(jsonConfig);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch (err) {
-    console.error("❌ config.json is invalid!", err.message);
-    process.exit(1);
-  }
-}
+const env = (key, fallback = '') => {
+    const value = process.env[key];
+    return value === undefined || value.trim() === '' ? fallback : value.trim();
+};
 
-function parseOwnerIds(envValue, fallback) {
-  if (typeof envValue === 'string' && envValue.trim()) {
-    const trimmed = envValue.trim();
+const int = (key, fallback, { min = -Infinity, max = Infinity } = {}) => {
+    const parsed = Number.parseInt(env(key), 10);
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.min(max, Math.max(min, parsed));
+};
+
+const bool = (key, fallback = false) => {
+    const value = env(key).toLowerCase();
+    if (!value) return fallback;
+    return ['1', 'true', 'yes', 'on'].includes(value);
+};
+
+const parseColor = (value) => {
+    const hex = String(value).replace('#', '');
+    const parsed = Number.parseInt(hex, 16);
+    return /^[0-9a-f]{6}$/i.test(hex) && Number.isFinite(parsed) ? parsed : 0x00d4ff;
+};
+
+const parseOwnerIds = (envValue, fallback) => {
+    const source = envValue || fallback;
+    if (Array.isArray(source)) return source.map((id) => String(id).trim()).filter(Boolean);
+    if (typeof source !== 'string' || !source.trim()) return [];
+    const trimmed = source.trim();
     if (trimmed.startsWith('[')) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          return parsed.map((id) => String(id).trim()).filter(Boolean);
+        try {
+            const parsed = JSON.parse(trimmed);
+            if (Array.isArray(parsed)) return parsed.map((id) => String(id).trim()).filter(Boolean);
+        } catch {
+            return [];
         }
-      } catch (err) {
-        console.error("❌ OWNER_ID JSON is invalid!", err.message);
-        process.exit(1);
-      }
     }
     return trimmed.split(',').map((id) => id.trim()).filter(Boolean);
-  }
-
-  if (Array.isArray(fallback)) {
-    return fallback.map((id) => String(id).trim()).filter(Boolean);
-  }
-
-  if (typeof fallback === 'string' && fallback.trim()) {
-    return fallback.split(',').map((id) => id.trim()).filter(Boolean);
-  }
-
-  return [];
-}
+};
 
 function parseNodes(fallbackNodes) {
-  if (process.env.NODES_JSON && process.env.NODES_JSON.trim()) {
-    try {
-      const parsed = JSON.parse(process.env.NODES_JSON);
-      if (!Array.isArray(parsed)) {
-        throw new Error("NODES_JSON must be a JSON array");
-      }
-      return parsed;
-    } catch (err) {
-      console.error("❌ NODES_JSON is invalid!", err.message);
-      process.exit(1);
+    const jsonRaw = env('NODES_JSON');
+    if (jsonRaw) {
+        try {
+            const parsed = JSON.parse(jsonRaw);
+            if (Array.isArray(parsed)) return parsed;
+        } catch {
+            return [];
+        }
     }
-  }
 
-  if (process.env.LAVALINK_URL || process.env.LAVALINK_HOST) {
-    const url = process.env.LAVALINK_URL
-      ? process.env.LAVALINK_URL.trim()
-      : `${process.env.LAVALINK_HOST.trim()}:${(process.env.LAVALINK_PORT || '2333').trim()}`;
+    const url = env('LAVALINK_URL') || (env('LAVALINK_HOST') ? `${env('LAVALINK_HOST')}:${env('LAVALINK_PORT', '2333')}` : '');
+    if (url) {
+        return [{
+            name: env('LAVALINK_NAME', 'Main'),
+            url,
+            auth: env('LAVALINK_AUTH') || env('LAVALINK_PASSWORD', 'youshallnotpass'),
+            secure: bool('LAVALINK_SECURE', false),
+        }];
+    }
 
-    return [
-      {
-        name: process.env.LAVALINK_NAME || "Main",
-        url,
-        auth: process.env.LAVALINK_AUTH || process.env.LAVALINK_PASSWORD || "youshallnotpass",
-        secure: parseBoolean(process.env.LAVALINK_SECURE),
-      },
-    ];
-  }
-
-  return Array.isArray(fallbackNodes) ? fallbackNodes : [];
+    return Array.isArray(fallbackNodes) ? fallbackNodes : [];
 }
-
-const fileConfig = loadFileConfig();
-
-const token = String(
-  process.env.DISCORD_TOKEN ||
-  process.env.BOT_TOKEN ||
-  fileConfig.token ||
-  process.env.TOKEN ||
-  ""
-).trim();
-
-if (!token) {
-  console.error("❌ Bot token not found! Create src/config.json or set DISCORD_TOKEN (or TOKEN) in environment variables / .env.");
-  process.exit(1);
-}
-
-const spotifyId =
-  process.env.SPOTIFY_ID ||
-  process.env.SPOTIFY_CLIENT_ID ||
-  fileConfig.spotifyId ||
-  fileConfig.SpotifyID ||
-  fileConfig.spotify?.clientId ||
-  "";
-
-const spotifySecret =
-  process.env.SPOTIFY_SECRET ||
-  process.env.SPOTIFY_CLIENT_SECRET ||
-  fileConfig.spotifySecret ||
-  fileConfig.SpotifySecret ||
-  fileConfig.spotify?.clientSecret ||
-  "";
 
 function normalizeSecondsTimeout(value, fallback) {
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return fallback;
-  return num >= 1000 ? Math.max(1, Math.round(num / 1000)) : num;
+    const num = Number(value);
+    if (!Number.isFinite(num) || num <= 0) return fallback;
+    return num >= 1000 ? Math.max(1, Math.round(num / 1000)) : num;
 }
 
+const shardCount = () => {
+    const value = env('TOTAL_SHARDS', 'auto');
+    if (value === 'auto') return 'auto';
+    const parsed = Number.parseInt(value, 10);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 'auto';
+};
+
+const shardList = () => {
+    const value = env('SHARD_LIST', 'auto');
+    if (value === 'auto') return 'auto';
+    const ids = value.split(',').map((id) => Number.parseInt(id, 10)).filter(Number.isInteger);
+    return ids.length ? ids : 'auto';
+};
+
 const rawNodeOptions = {
-  moveOnDisconnect: true,
-  resume: true,
-  resumeTimeout: 60,
-  resumeByLibrary: true,
-  reconnectTries: 500,
-  reconnectInterval: 15,
-  restTimeout: 60,
-  voiceConnectionTimeout: 60,
-  userAgent: "Groove",
-  ...(fileConfig.node_options || {}),
+    moveOnDisconnect: true,
+    resume: true,
+    resumeTimeout: 60,
+    resumeByLibrary: true,
+    reconnectTries: 500,
+    reconnectInterval: 15,
+    restTimeout: 60,
+    voiceConnectionTimeout: 60,
+    userAgent: 'MusicBot',
+    ...(fileConfig.node_options || {}),
 };
 
 const config = {
-  ...fileConfig,
-  token,
-  prefix: process.env.PREFIX || fileConfig.prefix || ".",
-  ownerID: parseOwnerIds(process.env.OWNER_ID || process.env.OWNER_IDS, fileConfig.ownerID),
-  SpotifyID: spotifyId,
-  SpotifySecret: spotifySecret,
-  spotifyId,
-  spotifySecret,
-  LastFmKey: process.env.LASTFM_KEY || fileConfig.LastFmKey || "",
-  LastFmSecret: process.env.LASTFM_SECRET || fileConfig.LastFmSecret || "",
-  color: process.env.COLOR || process.env.EMBED_COLOR || fileConfig.color || "#00D4FF",
-  logs: process.env.LOGS_CHANNEL || fileConfig.logs || "",
-  node_source: process.env.NODE_SOURCE || fileConfig.node_source || "ytsearch",
-  links: {
-    support: process.env.SUPPORT_URL || fileConfig.links?.support || "",
-    invite: process.env.INVITE_URL || fileConfig.links?.invite || "",
-    guild: process.env.GUILD_URL || fileConfig.links?.guild || "",
-  },
-  Webhooks: {
-    black: process.env.WEBHOOK_BLACK || fileConfig.Webhooks?.black || "",
-    player_create: process.env.WEBHOOK_PLAYER_CREATE || fileConfig.Webhooks?.player_create || "",
-    player_delete: process.env.WEBHOOK_PLAYER_DELETE || fileConfig.Webhooks?.player_delete || "",
-    guild_join: process.env.WEBHOOK_GUILD_JOIN || fileConfig.Webhooks?.guild_join || "",
-    guild_leave: process.env.WEBHOOK_GUILD_LEAVE || fileConfig.Webhooks?.guild_leave || "",
-    cmdrun: process.env.WEBHOOK_CMDRUN || fileConfig.Webhooks?.cmdrun || "",
-  },
-  nodes: parseNodes(fileConfig.nodes),
-  node_options: {
-    ...rawNodeOptions,
-    reconnectInterval: normalizeSecondsTimeout(rawNodeOptions.reconnectInterval, 15),
-    restTimeout: normalizeSecondsTimeout(rawNodeOptions.restTimeout, 60),
-    voiceConnectionTimeout: normalizeSecondsTimeout(rawNodeOptions.voiceConnectionTimeout, 60),
-  },
-  parseBoolean,
+    root: path.join(__dirname, '..'),
+    dataDir: path.resolve(path.join(__dirname, '..'), env('DATA_DIR', 'data')),
+    debug: bool('DEBUG'),
+
+    discord: {
+        token: env('DISCORD_TOKEN') || env('BOT_TOKEN') || env('TOKEN') || String(fileConfig.token || '').trim(),
+        clientId: env('CLIENT_ID'),
+        guildId: env('GUILD_ID') || null,
+    },
+
+    bot: {
+        prefix: env('PREFIX') || fileConfig.prefix || '.',
+        ownerID: parseOwnerIds(env('OWNER_ID') || env('OWNER_IDS'), fileConfig.ownerID),
+        status: env('STATUS', '/play'),
+        color: parseColor(env('EMBED_COLOR') || env('COLOR') || fileConfig.color || '#00D4FF'),
+        supportServer: env('SUPPORT_SERVER') || fileConfig.links?.support || '',
+        website: env('WEBSITE') || fileConfig.links?.guild || '',
+        defaultLanguage: env('DEFAULT_LANGUAGE', 'en'),
+        defaultVolume: int('DEFAULT_VOLUME', 80, { min: 1, max: 100 }),
+        maxVolume: 100,
+        maxQueueSize: int('MAX_QUEUE_SIZE', 500, { min: 1 }),
+        maxPlaylistSize: int('MAX_PLAYLIST_SIZE', 200, { min: 1 }),
+        leaveOnEmptyMs: int('LEAVE_ON_EMPTY', 60, { min: 0 }) * 1000,
+        leaveOnFinishMs: int('LEAVE_ON_FINISH', 60, { min: 0 }) * 1000,
+        panelRefreshMs: int('PANEL_REFRESH', 20, { min: 0 }) * 1000,
+    },
+
+    lavalink: {
+        source: env('NODE_SOURCE') || fileConfig.node_source || 'ytsearch',
+        nodes: parseNodes(fileConfig.nodes),
+        nodeOptions: {
+            ...rawNodeOptions,
+            reconnectInterval: normalizeSecondsTimeout(rawNodeOptions.reconnectInterval, 15),
+            restTimeout: normalizeSecondsTimeout(rawNodeOptions.restTimeout, 60),
+            voiceConnectionTimeout: normalizeSecondsTimeout(rawNodeOptions.voiceConnectionTimeout, 60),
+        },
+    },
+
+    spotify: {
+        clientId: env('SPOTIFY_CLIENT_ID') || env('SPOTIFY_ID') || fileConfig.SpotifyID || fileConfig.spotifyId || fileConfig.spotify?.clientId || '',
+        clientSecret: env('SPOTIFY_CLIENT_SECRET') || env('SPOTIFY_SECRET') || fileConfig.SpotifySecret || fileConfig.spotifySecret || fileConfig.spotify?.clientSecret || '',
+    },
+
+    server: {
+        port: int('PORT', int('SERVER_PORT', 25609, { min: 1, max: 65535 }), { min: 1, max: 65535 }),
+        websiteOrigin: env('WEBSITE_ORIGIN', 'https://auralis.pntr.dev'),
+    },
+
+    sharding: {
+        totalShards: shardCount(),
+        shardList: shardList(),
+        mode: env('SHARD_MODE', 'process') === 'worker' ? 'worker' : 'process',
+        respawn: bool('SHARD_RESPAWN', true),
+        spawnDelay: int('SHARD_SPAWN_DELAY', 5500, { min: 0 }),
+        spawnTimeout: int('SHARD_SPAWN_TIMEOUT', 60000, { min: 5000 }),
+    },
 };
 
+config.bot.invite = config.discord.clientId
+    ? `https://discord.com/oauth2/authorize?client_id=${config.discord.clientId}&permissions=3230720&scope=bot%20applications.commands`
+    : '';
+
 module.exports = config;
+module.exports.parseColor = parseColor;
+module.exports.parseNodes = parseNodes;

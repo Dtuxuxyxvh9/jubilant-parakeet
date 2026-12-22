@@ -1,0 +1,394 @@
+'use strict';
+
+const {
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    ContainerBuilder,
+    MessageFlags,
+    SectionBuilder,
+    SeparatorBuilder,
+    SeparatorSpacingSize,
+    StringSelectMenuBuilder,
+    TextDisplayBuilder,
+    ThumbnailBuilder,
+} = require('discord.js');
+const config = require('../config');
+const emojis = require('../emojis');
+const { formatDuration, progressBar, truncate, link, escapeMarkdown, safeUrl } = require('../core/format');
+
+const V2 = MessageFlags.IsComponentsV2;
+const EPHEMERAL_V2 = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
+
+const FILTERS = ['bassboost', 'nightcore', 'vaporwave', '3d', 'karaoke', 'echo', 'surround', 'tremolo'];
+const FILTER_LABELS = {
+    bassboost: 'Bass Boost',
+    nightcore: 'Nightcore',
+    vaporwave: 'Vaporwave',
+    '3d': '8D',
+    karaoke: 'Karaoke',
+    echo: 'Echo',
+    surround: 'Surround',
+    tremolo: 'Tremolo',
+};
+
+const QUEUE_PAGE_SIZE = 10;
+const LYRICS_PAGE_SIZE = 2800;
+
+const ID = {
+    previous: 'm:prev',
+    pause: 'm:pause',
+    skip: 'm:skip',
+    stop: 'm:stop',
+    volume: 'm:vol',
+    shuffle: 'm:shuffle',
+    loop: 'm:loop',
+    autoplay: 'm:auto',
+    queue: 'm:queue',
+    lyrics: 'm:lyrics',
+    filter: 'm:filter',
+    volumeModal: 'm:volmodal',
+    volumeInput: 'volume',
+    queuePage: 'q:',
+    lyricsPage: 'ly:',
+    likedPage: 'lk:',
+    search: 's:',
+    language: 'lang:set',
+};
+
+const CUSTOM_EMOJI_PREFIX = /^<a?:\w+:\d+>/;
+
+const SOURCE_EMOJI_KEYS = {
+    youtube: 'youtube',
+    youtubemusic: 'ytmusic',
+    youtube_music: 'ytmusic',
+    spotify: 'spotify',
+    soundcloud: 'soundcloud',
+    applemusic: 'applemusic',
+    'apple music': 'applemusic',
+    deezer: 'deezer',
+    jiosaavn: 'jiosaavn',
+    'jio saavn': 'jiosaavn',
+    gaana: 'gaana',
+};
+
+const withEmoji = (emoji, textValue) => (emoji ? `${emoji} ${textValue}` : textValue);
+
+function sourceEmoji(song) {
+    const source = String(song?.source || '').toLowerCase();
+    if (source === 'youtube' && String(song?.url || '').includes('music.youtube.com')) {
+        return emojis.ytmusic || emojis.youtube || '';
+    }
+    const key = SOURCE_EMOJI_KEYS[source];
+    return (key && emojis[key]) || emojis.streaming || emojis.dot || '';
+}
+
+const text = (content) => new TextDisplayBuilder().setContent(content);
+const separator = (large = false) => new SeparatorBuilder()
+    .setDivider(true)
+    .setSpacing(large ? SeparatorSpacingSize.Large : SeparatorSpacingSize.Small);
+const container = (color = config.bot.color) => new ContainerBuilder().setAccentColor(color);
+const button = (customId, label, style = ButtonStyle.Secondary, emoji = null) => {
+    const builder = new ButtonBuilder()
+        .setCustomId(customId)
+        .setLabel(truncate(label, 80))
+        .setStyle(style);
+    if (emoji) builder.setEmoji(emoji);
+    return builder;
+};
+const row = (...components) => new ActionRowBuilder().addComponents(...components);
+
+/**
+ * Section with a thumbnail when a valid image URL exists, plain text otherwise.
+ */
+function headline(c, content, thumbnail) {
+    const image = safeUrl(thumbnail);
+    if (image) {
+        c.addSectionComponents(new SectionBuilder()
+            .addTextDisplayComponents(text(content))
+            .setThumbnailAccessory(new ThumbnailBuilder().setURL(image)));
+    } else {
+        c.addTextDisplayComponents(text(content));
+    }
+}
+
+/**
+ * A short status message (ephemeral by default).
+ */
+function notice(message, { ephemeral = true, color, emoji = null } = {}) {
+    const body = String(message ?? '');
+    const content = emoji && !CUSTOM_EMOJI_PREFIX.test(body) ? `${emoji} ${body}` : body;
+    return {
+        components: [container(color).addTextDisplayComponents(text(truncate(content, 3900)))],
+        flags: ephemeral ? EPHEMERAL_V2 : V2,
+        allowedMentions: { parse: [] },
+    };
+}
+
+const LOOP_KEYS = ['buttons.loop_off', 'buttons.loop_track', 'buttons.loop_queue'];
+
+function loopLabel(t, mode) {
+    return t(LOOP_KEYS[mode] || LOOP_KEYS[0]);
+}
+
+function filterLabel(t, name) {
+    return name ? FILTER_LABELS[name] || name : t('ui.filter_none');
+}
+
+function requesterLine(t, song) {
+    const user = song.user || song.member?.user;
+    if (!user || user.bot) return t('ui.autoplay_added');
+    return `${t('commands.nowplaying.requested_by')}: <@${user.id}>`;
+}
+
+/**
+ * The now-playing panel. `state` is a plain object so it can be tested without Discord.
+ */
+function playerPanel(t, state) {
+    const { song, paused, currentTime = 0, volume, repeatMode = 0, autoplay = false, filter = null, upcoming = [], upcomingDuration = 0 } = state;
+    const c = container();
+
+    const status = withEmoji(paused ? emojis.pause : emojis.dance, paused ? t('commands.nowplaying.status_paused') : t('commands.nowplaying.title'));
+    const durationText = withEmoji(emojis.duration, song.isLive ? t('ui.live') : formatDuration(song.duration));
+    const meta = [
+        song.uploader?.name ? withEmoji(emojis.dot, escapeMarkdown(truncate(song.uploader.name, 60))) : null,
+        durationText,
+    ].filter(Boolean).join(' · ');
+    headline(c, `-# ${status}\n### ${withEmoji(sourceEmoji(song), link(song.name, song.url, 90))}\n${meta}`, song.thumbnail);
+
+    if (!song.isLive && song.duration > 0) {
+        const position = Math.min(currentTime, song.duration);
+        c.addTextDisplayComponents(text(`\`${formatDuration(position)}\` ${progressBar(position, song.duration)} \`${formatDuration(song.duration)}\``));
+    }
+
+    const details = [
+        withEmoji(emojis.arrowright, requesterLine(t, song)),
+        withEmoji(volume === 0 ? emojis.voldown : emojis.volup, t('commands.nowplaying.volume', { volume })),
+        withEmoji(emojis.loop, loopLabel(t, repeatMode)),
+        withEmoji(emojis.streaming, autoplay ? t('buttons.autoplay_on') : t('buttons.autoplay_off')),
+        filter ? withEmoji(emojis.check, t('ui.filter', { filter: filterLabel(t, filter) })) : null,
+    ].filter(Boolean);
+    c.addTextDisplayComponents(text(`-# ${details.join(' · ')}`));
+    if (song.fallbackFrom) c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.info, t('ui.fallback_soundcloud'))}`));
+
+    const next = upcoming[0];
+    const queueLine = next
+        ? `${withEmoji(emojis.wickarrow, `${t('commands.nowplaying.next_song')}: ${withEmoji(sourceEmoji(next), link(next.name, next.url, 70))}`)}\n-# ${withEmoji(emojis.dot, t('commands.nowplaying.footer_more_songs', { count: upcoming.length }))} · ${withEmoji(emojis.duration, formatDuration(upcomingDuration))}`
+        : `-# ${withEmoji(emojis.dot, t('commands.nowplaying.footer_no_songs'))}`;
+    c.addTextDisplayComponents(text(queueLine));
+
+    c.addSeparatorComponents(separator());
+    c.addActionRowComponents(
+        row(
+            button(ID.previous, t('ui.previous'), ButtonStyle.Secondary, emojis.previous),
+            button(ID.pause, paused ? t('buttons.resume') : t('buttons.pause'), ButtonStyle.Primary, paused ? emojis.play : emojis.pause),
+            button(ID.skip, t('buttons.skip'), ButtonStyle.Secondary, emojis.skip),
+            button(ID.stop, t('buttons.stop'), ButtonStyle.Danger, emojis.stop),
+            button(ID.volume, t('buttons.volume'), ButtonStyle.Secondary, volume === 0 ? emojis.voldown : emojis.volup),
+        ),
+        row(
+            button(ID.shuffle, t('buttons.shuffle'), ButtonStyle.Secondary, emojis.shuffle).setDisabled(upcoming.length < 2),
+            button(ID.loop, loopLabel(t, repeatMode), repeatMode ? ButtonStyle.Success : ButtonStyle.Secondary, emojis.loop),
+            button(ID.autoplay, autoplay ? t('buttons.autoplay_on') : t('buttons.autoplay_off'), autoplay ? ButtonStyle.Success : ButtonStyle.Secondary, emojis.streaming),
+            button(ID.queue, t('buttons.queue'), ButtonStyle.Secondary, emojis.hastag),
+            button(ID.lyrics, t('buttons.lyrics'), ButtonStyle.Secondary, emojis.info),
+        ),
+        row(new StringSelectMenuBuilder()
+            .setCustomId(ID.filter)
+            .setPlaceholder(`${t('ui.filter_placeholder')}: ${filterLabel(t, filter)}`)
+            .addOptions(
+                { label: t('ui.filter_none'), value: 'none', default: !filter, ...(emojis.dot ? { emoji: emojis.dot } : {}) },
+                ...FILTERS.map((name) => ({ label: FILTER_LABELS[name], value: name, default: filter === name, ...(emojis.streaming ? { emoji: emojis.streaming } : {}) })),
+            )),
+    );
+
+    return { components: [c], flags: V2, allowedMentions: { parse: [] } };
+}
+
+/**
+ * Panel after playback ended (queue finished, stopped, disconnected...). No controls.
+ */
+function endedPanel(t, { title, description, song } = {}) {
+    const c = container();
+    const lines = [`### ${withEmoji(emojis.stop, title)}`];
+    if (description) lines.push(description);
+    if (song) lines.push(`-# ${withEmoji(emojis.dot, link(song.name, song.url, 90))}`);
+    c.addTextDisplayComponents(text(lines.join('\n')));
+    return { components: [c], flags: V2, allowedMentions: { parse: [] } };
+}
+
+function pager(prefix, page, pages, t) {
+    return row(
+        button(`${prefix}${page - 1}`, t('ui.back'), ButtonStyle.Secondary, emojis.previous).setDisabled(page <= 0),
+        button(`${prefix}${page + 1}`, t('ui.next'), ButtonStyle.Secondary, emojis.arrowright).setDisabled(page >= pages - 1),
+    );
+}
+
+/**
+ * Paginated queue view.
+ */
+function queueView(t, { current, upcoming, page = 0 }) {
+    const pages = Math.max(1, Math.ceil(upcoming.length / QUEUE_PAGE_SIZE));
+    const safePage = Math.min(Math.max(0, page), pages - 1);
+    const total = upcoming.reduce((sum, song) => sum + (song.duration || 0), current?.duration || 0);
+    const c = container();
+
+    const header = [`### ${withEmoji(emojis.hastag, t('buttons.queue'))}`];
+    if (current) header.push(`${withEmoji(emojis.play, `${t('buttonhandler.now_playing')}: ${withEmoji(sourceEmoji(current), link(current.name, current.url, 80))}`)} · ${withEmoji(emojis.duration, current.isLive ? t('ui.live') : formatDuration(current.duration))}`);
+    c.addTextDisplayComponents(text(header.join('\n')));
+
+    if (upcoming.length) {
+        const start = safePage * QUEUE_PAGE_SIZE;
+        const lines = upcoming.slice(start, start + QUEUE_PAGE_SIZE).map((song, index) =>
+            `\`${String(start + index + 1).padStart(2, ' ')}.\` ${withEmoji(sourceEmoji(song), link(song.name, song.url, 70))} · ${song.isLive ? t('ui.live') : formatDuration(song.duration)}`);
+        c.addSeparatorComponents(separator());
+        c.addTextDisplayComponents(text(`**${withEmoji(emojis.wickarrow, t('buttonhandler.upcoming_songs', { count: upcoming.length }))}**\n${lines.join('\n')}`));
+    } else {
+        c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.dot, t('commands.nowplaying.footer_no_songs'))}`));
+    }
+
+    c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.dot, t('buttonhandler.total_songs', { count: upcoming.length + (current ? 1 : 0) }))} · ${withEmoji(emojis.duration, formatDuration(total))} · ${t('ui.page', { page: safePage + 1, pages })}`));
+    if (pages > 1) c.addActionRowComponents(pager(ID.queuePage, safePage, pages, t));
+    return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
+}
+
+function splitLyrics(lyrics) {
+    const pages = [];
+    let current = '';
+    for (const paragraph of String(lyrics).split(/\n{2,}/)) {
+        const block = paragraph.trim();
+        if (!block) continue;
+        if (current && current.length + block.length + 2 > LYRICS_PAGE_SIZE) {
+            pages.push(current);
+            current = '';
+        }
+        if (block.length > LYRICS_PAGE_SIZE) {
+            for (let i = 0; i < block.length; i += LYRICS_PAGE_SIZE) pages.push(block.slice(i, i + LYRICS_PAGE_SIZE));
+            continue;
+        }
+        current = current ? `${current}\n\n${block}` : block;
+    }
+    if (current) pages.push(current);
+    return pages.length ? pages : [''];
+}
+
+function lyricsView(t, { title, artist, lyrics, source, token, page = 0 }) {
+    const pages = splitLyrics(lyrics);
+    const safePage = Math.min(Math.max(0, page), pages.length - 1);
+    const c = container();
+    const subtitle = [escapeMarkdown(truncate(title, 80)), artist ? escapeMarkdown(truncate(artist, 60)) : null].filter(Boolean).join(' · ');
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.info, t('buttonhandler.lyrics_title'))}\n-# ${withEmoji(emojis.dot, subtitle)}`));
+    c.addSeparatorComponents(separator());
+    c.addTextDisplayComponents(text(escapeMarkdown(pages[safePage]).replace(/^([#-])/gm, '\\$1')));
+    const footer = [source ? `${source}` : null, pages.length > 1 ? t('ui.page', { page: safePage + 1, pages: pages.length }) : null].filter(Boolean);
+    if (footer.length) c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.dot, footer.join(' · '))}`));
+    if (pages.length > 1 && token) c.addActionRowComponents(pager(`${ID.lyricsPage}${token}:`, safePage, pages.length, t));
+    return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
+}
+
+function searchView(t, { query, results, token }) {
+    const c = container();
+    const lines = results.map((song, index) =>
+        `\`${index + 1}.\` ${withEmoji(sourceEmoji(song), link(song.name, song.url, 70))}\n-# ${withEmoji(emojis.dot, [song.uploader?.name ? escapeMarkdown(truncate(song.uploader.name, 40)) : null, song.isLive ? t('ui.live') : formatDuration(song.duration)].filter(Boolean).join(' · '))}`);
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.youtube, t('commands.search.title', { query: escapeMarkdown(truncate(query, 80)) }))}\n${lines.join('\n')}`));
+    c.addSeparatorComponents(separator());
+    c.addActionRowComponents(row(new StringSelectMenuBuilder()
+        .setCustomId(`${ID.search}${token}`)
+        .setPlaceholder(truncate(t('commands.search.select_description'), 150))
+        .addOptions(results.map((song, index) => ({
+            label: truncate(`${index + 1}. ${song.name}`, 100),
+            description: truncate([song.uploader?.name, song.isLive ? t('ui.live') : formatDuration(song.duration)].filter(Boolean).join(' · '), 100),
+            value: String(index),
+            ...(emojis.youtube ? { emoji: emojis.youtube } : {}),
+        })))));
+    return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
+}
+
+function helpView(t, { commands, stats, prefix }) {
+    const c = container();
+    const prefixNote = prefix ? `\n-# ${withEmoji(emojis.dot, `Prefix: \`${prefix}\` (supports both \`/\` slash and \`${prefix}\` prefix commands)`)}` : '';
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.developer, t('commands.help.title'))}\n${t('commands.help.main_description')}${prefixNote}`));
+    c.addSeparatorComponents(separator());
+    const lines = commands.map((command) => `</${command.name}:${command.id || '0'}> ${command.description}`);
+    const plain = commands.map((command) => `\`/${command.name}\` ${command.description}`);
+    c.addTextDisplayComponents(text(`**${withEmoji(emojis.wickarrow, t('commands.help.commands_title'))}**\n${(commands.every((command) => command.id) ? lines : plain).join('\n')}`));
+    if (stats) {
+        c.addSeparatorComponents(separator());
+        c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.streaming, [
+            t('commands.help.stats_servers', { count: stats.servers }),
+            t('commands.help.stats_active', { count: stats.active }),
+            t('commands.help.stats_uptime', { time: stats.uptime }),
+            `${stats.ping} ms`,
+        ].join(' · '))}`));
+    }
+    const links = [
+        config.bot.supportServer && [t('commands.help.button_support'), config.bot.supportServer, emojis.info],
+        config.bot.website && [t('commands.help.button_website'), config.bot.website, emojis.arrowright],
+        config.bot.invite && [t('ui.invite'), config.bot.invite, emojis.add],
+    ].filter((item) => item && safeUrl(item[1]));
+    if (links.length) {
+        c.addActionRowComponents(row(...links.map(([label, url, emoji]) => {
+            const btn = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
+            if (emoji) btn.setEmoji(emoji);
+            return btn;
+        })));
+    }
+    return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
+}
+
+function likedView(t, { songs, userId, page = 0 }) {
+    const pages = Math.max(1, Math.ceil(songs.length / QUEUE_PAGE_SIZE));
+    const safePage = Math.min(Math.max(0, page), pages - 1);
+    const c = container();
+
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.like, 'Liked Songs')}`));
+    if (songs.length) {
+        const start = safePage * QUEUE_PAGE_SIZE;
+        const lines = songs.slice(start, start + QUEUE_PAGE_SIZE).map((song, index) => {
+            const durSec = song.duration > 10_000 ? Math.floor(song.duration / 1000) : Math.floor(song.duration || 0);
+            const durText = durSec > 0 ? formatDuration(durSec) : t('ui.live');
+            return `\`${String(start + index + 1).padStart(2, ' ')}.\` ${withEmoji(sourceEmoji(song), link(song.title, song.url, 70))} · ${durText}`;
+        });
+        c.addSeparatorComponents(separator());
+        c.addTextDisplayComponents(text(lines.join('\n')));
+    } else {
+        c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.info, 'No liked songs yet.')}`));
+    }
+
+    c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.dot, t('buttonhandler.total_songs', { count: songs.length }))} · ${t('ui.page', { page: safePage + 1, pages })}`));
+    if (pages > 1 && userId) c.addActionRowComponents(pager(`${ID.likedPage}${userId}:`, safePage, pages, t));
+    return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
+}
+
+function languageView(t, { languages, current }) {
+    const c = container();
+    const currentName = languages.find((lang) => lang.code === current)?.name || current;
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.info, t('commands.language.title'))}\n${withEmoji(emojis.dot, `${t('commands.language.current')}: **${currentName}**`)}`));
+    c.addActionRowComponents(row(new StringSelectMenuBuilder()
+        .setCustomId(ID.language)
+        .setPlaceholder(truncate(t('commands.language.select'), 150))
+        .addOptions(languages.slice(0, 25).map((lang) => ({ label: lang.name, value: lang.code, default: lang.code === current, ...(emojis.dot ? { emoji: emojis.dot } : {}) })))));
+    return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
+}
+
+module.exports = {
+    ID,
+    FILTERS,
+    FILTER_LABELS,
+    V2,
+    EPHEMERAL_V2,
+    QUEUE_PAGE_SIZE,
+    sourceEmoji,
+    notice,
+    playerPanel,
+    endedPanel,
+    queueView,
+    lyricsView,
+    searchView,
+    helpView,
+    likedView,
+    languageView,
+    splitLyrics,
+    loopLabel,
+    filterLabel,
+};
