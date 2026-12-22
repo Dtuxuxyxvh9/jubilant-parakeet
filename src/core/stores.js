@@ -14,6 +14,7 @@ let afkStore = null;
 let giveawayStore = null;
 let relationshipStore = null;
 let blacklistStore = null;
+let commandRulesStore = null;
 
 function twoFourSeven() {
     return (twoFourSevenStore ??= new JsonStore(path.join(config.dataDir, 'twofourseven')));
@@ -49,6 +50,10 @@ function relationships() {
 
 function blacklist() {
     return (blacklistStore ??= new JsonStore(path.join(config.dataDir, 'blacklist')));
+}
+
+function commandRules() {
+    return (commandRulesStore ??= new JsonStore(path.join(config.dataDir, 'commandrules')));
 }
 
 // ─── Prefixes / Liked / 24-7 ───────────────────────────────────────────
@@ -627,6 +632,148 @@ function getAllBlacklist() {
         .filter(Boolean);
 }
 
+// ─── Command Channel Restrictions & Disables ───────────────────────────
+
+const PROTECTED_COMMANDS = new Set(['restrict', 'disable']);
+
+function emptyRules() {
+    return { restricted: {}, disabled: {} };
+}
+
+function getCommandRules(guildId) {
+    if (!guildId) return emptyRules();
+    const raw = commandRules().get(String(guildId));
+    return {
+        restricted: raw?.restricted && typeof raw.restricted === 'object' ? raw.restricted : {},
+        disabled: raw?.disabled && typeof raw.disabled === 'object' ? raw.disabled : {},
+    };
+}
+
+async function saveCommandRules(guildId, rules) {
+    const hasRestricted = Object.keys(rules.restricted).length > 0;
+    const hasDisabled = Object.keys(rules.disabled).length > 0;
+    if (!hasRestricted && !hasDisabled) {
+        await commandRules().delete(String(guildId));
+        return emptyRules();
+    }
+    await commandRules().set(String(guildId), rules);
+    return rules;
+}
+
+async function restrictCommandChannel(guildId, commandName, channelId) {
+    const name = String(commandName).toLowerCase();
+    const cid = String(channelId);
+    const rules = getCommandRules(guildId);
+    const list = Array.isArray(rules.restricted[name]) ? [...rules.restricted[name]] : [];
+    const added = !list.includes(cid);
+    if (added) list.push(cid);
+    rules.restricted = { ...rules.restricted, [name]: list };
+    await saveCommandRules(guildId, rules);
+    return { added, channels: list };
+}
+
+async function unrestrictCommandChannel(guildId, commandName, channelId = null) {
+    const name = String(commandName).toLowerCase();
+    const rules = getCommandRules(guildId);
+    const list = rules.restricted[name];
+    if (!Array.isArray(list) || !list.length) return { removed: false, channels: [] };
+
+    if (!channelId) {
+        const nextRestricted = { ...rules.restricted };
+        delete nextRestricted[name];
+        await saveCommandRules(guildId, { ...rules, restricted: nextRestricted });
+        return { removed: true, channels: [] };
+    }
+
+    const cid = String(channelId);
+    if (!list.includes(cid)) return { removed: false, channels: list };
+    const filtered = list.filter((id) => id !== cid);
+    const nextRestricted = { ...rules.restricted };
+    if (filtered.length) nextRestricted[name] = filtered;
+    else delete nextRestricted[name];
+    await saveCommandRules(guildId, { ...rules, restricted: nextRestricted });
+    return { removed: true, channels: filtered };
+}
+
+async function clearRestrictedCommands(guildId) {
+    const rules = getCommandRules(guildId);
+    const count = Object.keys(rules.restricted).length;
+    await saveCommandRules(guildId, { ...rules, restricted: {} });
+    return count;
+}
+
+async function disableCommand(guildId, commandName, scope = '*') {
+    const name = String(commandName).toLowerCase();
+    const target = String(scope);
+    const rules = getCommandRules(guildId);
+    const current = Array.isArray(rules.disabled[name]) ? [...rules.disabled[name]] : [];
+    if (target === '*') {
+        const changed = !(current.length === 1 && current[0] === '*');
+        rules.disabled = { ...rules.disabled, [name]: ['*'] };
+        await saveCommandRules(guildId, rules);
+        return { changed, scopes: ['*'] };
+    }
+    if (current.includes('*')) {
+        return { changed: false, scopes: ['*'] };
+    }
+    const changed = !current.includes(target);
+    if (changed) current.push(target);
+    rules.disabled = { ...rules.disabled, [name]: current };
+    await saveCommandRules(guildId, rules);
+    return { changed, scopes: current };
+}
+
+async function enableCommand(guildId, commandName, scope = null) {
+    const name = String(commandName).toLowerCase();
+    const rules = getCommandRules(guildId);
+    const current = rules.disabled[name];
+    if (!Array.isArray(current) || !current.length) return { changed: false, scopes: [] };
+
+    if (!scope || scope === '*') {
+        const nextDisabled = { ...rules.disabled };
+        delete nextDisabled[name];
+        await saveCommandRules(guildId, { ...rules, disabled: nextDisabled });
+        return { changed: true, scopes: [] };
+    }
+
+    const target = String(scope);
+    if (!current.includes(target)) return { changed: false, scopes: current };
+    const filtered = current.filter((id) => id !== target);
+    const nextDisabled = { ...rules.disabled };
+    if (filtered.length) nextDisabled[name] = filtered;
+    else delete nextDisabled[name];
+    await saveCommandRules(guildId, { ...rules, disabled: nextDisabled });
+    return { changed: true, scopes: filtered };
+}
+
+async function clearDisabledCommands(guildId) {
+    const rules = getCommandRules(guildId);
+    const count = Object.keys(rules.disabled).length;
+    await saveCommandRules(guildId, { ...rules, disabled: {} });
+    return count;
+}
+
+function checkCommandAccess(guildId, channelId, commandName) {
+    const name = String(commandName || '').toLowerCase();
+    if (!guildId || !name || PROTECTED_COMMANDS.has(name)) return { allowed: true };
+
+    const rules = getCommandRules(guildId);
+    const disabledScopes = rules.disabled[name];
+    if (Array.isArray(disabledScopes) && disabledScopes.length) {
+        if (disabledScopes.includes('*')) return { allowed: false, reason: 'disabled_server', commandName: name };
+        if (channelId && disabledScopes.includes(String(channelId))) {
+            return { allowed: false, reason: 'disabled_channel', commandName: name, channelId: String(channelId) };
+        }
+    }
+
+    const allowedChannels = rules.restricted[name];
+    if (Array.isArray(allowedChannels) && allowedChannels.length && !allowedChannels.includes(String(channelId))) {
+        return { allowed: false, reason: 'restricted_channel', commandName: name, allowedChannels };
+    }
+
+    return { allowed: true };
+}
+
 function resetStores() {
     twoFourSevenStore = null;
     likedStore = null;
@@ -637,6 +784,7 @@ function resetStores() {
     giveawayStore = null;
     relationshipStore = null;
     blacklistStore = null;
+    commandRulesStore = null;
 }
 
 module.exports = {
@@ -699,5 +847,15 @@ module.exports = {
     addBlacklist,
     removeBlacklist,
     getAllBlacklist,
+    // Command rules
+    PROTECTED_COMMANDS,
+    getCommandRules,
+    restrictCommandChannel,
+    unrestrictCommandChannel,
+    clearRestrictedCommands,
+    disableCommand,
+    enableCommand,
+    clearDisabledCommands,
+    checkCommandAccess,
     resetStores,
 };

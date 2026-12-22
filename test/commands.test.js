@@ -72,10 +72,12 @@ test('every command has a valid category, execute handler, and collision-free pr
     assert.equal(aliases.get('prem'), 'premium');
     assert.equal(aliases.get('branding'), 'botprofile');
     assert.equal(aliases.get('joinedat'), 'joined-at');
+    assert.equal(aliases.get('restrictcmd'), 'restrict');
+    assert.equal(aliases.get('enable'), 'disable');
 });
 
 test('admin settings commands require Manage Server by default', () => {
-    for (const name of ['language', '247', 'setprefix']) {
+    for (const name of ['language', '247', 'setprefix', 'restrict', 'disable']) {
         const body = commandBodies().find((b) => b.name === name);
         assert.equal(body.default_member_permissions, String(1n << 5n), name);
     }

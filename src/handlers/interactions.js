@@ -16,6 +16,7 @@ const actions = require('../music/actions');
 const views = require('../ui/views');
 const { handleAfkInteraction } = require('../features/afk');
 const { handleRelationshipInteraction } = require('../features/relationships');
+const { guardCommandAccess } = require('../features/commandRules');
 const { checkVoice, say, IGNORED_CODES } = require('./guards');
 const { playFromSource } = require('../commands/play');
 const { searches } = require('../commands/search');
@@ -198,7 +199,9 @@ async function route(interaction) {
 
     if (interaction.isChatInputCommand()) {
         const command = interaction.client.commands.get(interaction.commandName);
-        return command?.execute(interaction, ctx);
+        if (!command) return null;
+        if (!(await guardCommandAccess(interaction, command.data.name))) return null;
+        return command.execute(interaction, ctx);
     }
     if (interaction.isAutocomplete()) {
         const command = interaction.client.commands.get(interaction.commandName);

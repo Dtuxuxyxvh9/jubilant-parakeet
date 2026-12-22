@@ -5,6 +5,7 @@ const i18n = require('../core/i18n');
 const stores = require('../core/stores');
 const { isOwner } = require('../core/permissions');
 const { handleAfkMessage } = require('../features/afk');
+const { guardCommandAccess } = require('../features/commandRules');
 const { say } = require('./guards');
 const views = require('../ui/views');
 const log = require('../core/logger').createLogger('messages');
@@ -103,6 +104,8 @@ async function onMessage(message) {
     }
 
     const { command, args, prefix, invoked } = invocation;
+    if (!(await guardCommandAccess(message, command.data.name))) return;
+
     const t = i18n.forGuild(message.guild);
     const ctx = {
         client,

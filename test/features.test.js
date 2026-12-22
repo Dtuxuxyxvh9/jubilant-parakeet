@@ -345,3 +345,83 @@ test('helpView renders overview, all categories, command detail card, and autoco
     checkV2(updatedPayload, 'select:premium');
     assert.match(JSON.stringify(updatedPayload.components[0].toJSON()), /premiumgen/);
 });
+
+test('restrict and disable enforce per-channel and server-wide rules on prefix and slash commands', async () => {
+    stores.resetStores();
+    const client = makeFakeClient();
+    const musicCh = '777777777777777771';
+    const generalCh = '777777777777777772';
+
+    const makeChanMsg = (channelId, content, isAdmin = false) => {
+        const msg = makeFakeMessage(client, { userId: ids.user, content, isAdmin });
+        msg.channel.id = channelId;
+        msg.channelId = channelId;
+        msg.guild.channels.cache.set(musicCh, { id: musicCh, name: 'music' });
+        msg.guild.channels.cache.set(generalCh, { id: generalCh, name: 'general' });
+        return msg;
+    };
+
+    // Restrict ping to musicCh (via alias `p` resolution test + direct)
+    const restrictMsg = makeChanMsg(generalCh, `.restrict ping <#${musicCh}>`, true);
+    await onMessage(restrictMsg);
+    assert.deepEqual(stores.getCommandRules(ids.guild).restricted.ping, [musicCh]);
+
+    // Blocked in generalCh on prefix
+    const pingBlocked = makeChanMsg(generalCh, '.ping');
+    await onMessage(pingBlocked);
+    assert.match(JSON.stringify(pingBlocked.sent[0]), new RegExp(`can only be used in <#${musicCh}>`));
+
+    // Blocked in generalCh on slash interaction too
+    const slashReplies = [];
+    await route({
+        inCachedGuild: () => true,
+        client,
+        guildId: ids.guild,
+        guild: { id: ids.guild, preferredLocale: 'en-US' },
+        channel: { id: generalCh },
+        channelId: generalCh,
+        user: { id: ids.user },
+        member: { id: ids.user, permissions: { has: () => false } },
+        commandName: 'ping',
+        isChatInputCommand: () => true,
+        isAutocomplete: () => false,
+        isModalSubmit: () => false,
+        isButton: () => false,
+        isStringSelectMenu: () => false,
+        reply: async (p) => { slashReplies.push(p); },
+    });
+    assert.match(JSON.stringify(slashReplies[0]), new RegExp(`can only be used in <#${musicCh}>`));
+
+    // Allowed in musicCh
+    const pingAllowed = makeChanMsg(musicCh, '.ping');
+    await onMessage(pingAllowed);
+    assert.match(JSON.stringify(pingAllowed.sent[0]), /Pong! Latency Check/);
+
+    // Disable ping in musicCh, then re-enable via `.enable`
+    await onMessage(makeChanMsg(generalCh, `.disable ping <#${musicCh}>`, true));
+    const pingDisabled = makeChanMsg(musicCh, '.ping');
+    await onMessage(pingDisabled);
+    assert.match(JSON.stringify(pingDisabled.sent[0]), new RegExp(`disabled in <#${musicCh}>`));
+
+    await onMessage(makeChanMsg(generalCh, `.enable ping <#${musicCh}>`, true));
+    assert.equal(stores.getCommandRules(ids.guild).disabled.ping, undefined);
+
+    // Server-wide disable `.disable ping all` then re-enable `.enable ping`
+    await onMessage(makeChanMsg(generalCh, '.disable ping all', true));
+    const pingServerBlocked = makeChanMsg(musicCh, '.ping');
+    await onMessage(pingServerBlocked);
+    assert.match(JSON.stringify(pingServerBlocked.sent[0]), /disabled in this server/);
+
+    await onMessage(makeChanMsg(generalCh, '.enable ping', true));
+    assert.equal(stores.getCommandRules(ids.guild).disabled.ping, undefined);
+
+    // Unrestrict removes restriction
+    await onMessage(makeChanMsg(generalCh, '.unrestrict ping', true));
+    assert.equal(stores.getCommandRules(ids.guild).restricted.ping, undefined);
+
+    // Lockout protection: cannot disable `disable` or `restrict`
+    const lockMsg = makeChanMsg(generalCh, '.disable restrict all', true);
+    await onMessage(lockMsg);
+    assert.match(JSON.stringify(lockMsg.sent[0]), /cannot be disabled/);
+    assert.equal(stores.getCommandRules(ids.guild).disabled.restrict, undefined);
+});
