@@ -3,27 +3,41 @@
 const dns = require('node:dns');
 dns.setDefaultResultOrder('ipv4first');
 
-const { ActivityType, Client, Events, GatewayIntentBits } = require('discord.js');
+const { ActivityType, Client, Events, GatewayIntentBits, Partials } = require('discord.js');
 const config = require('./config');
 const emojis = require('./emojis');
 const { resolveBotEmojis } = require('./core/emojiResolver');
 const logger = require('./core/logger');
 const { loadCommands, buildAliases } = require('./commands');
 const { MusicManager } = require('./music/manager');
+const { SnipeStore } = require('./features/snipe');
+const { GiveawayManager } = require('./features/giveaways');
+const { startExpiryCleaner } = require('./features/expiry');
 const { onInteraction } = require('./handlers/interactions');
 const { onMessage } = require('./handlers/messages');
 
 const log = logger.createLogger('bot');
 logger.setDebug(config.debug);
 
+function matchesGiveawayEmoji(reaction) {
+    const emojiId = reaction?.emoji?.id;
+    const gwyMatch = emojis.gwy?.match(/:(\d+)>/);
+    if (gwyMatch && emojiId === gwyMatch[1]) return true;
+    const name = String(reaction?.emoji?.name || '').toLowerCase();
+    return name === 'giveaway' || name === '🎉';
+}
+
 function createClient() {
     const client = new Client({
         intents: [
             GatewayIntentBits.Guilds,
+            GatewayIntentBits.GuildMembers,
             GatewayIntentBits.GuildVoiceStates,
             GatewayIntentBits.GuildMessages,
+            GatewayIntentBits.GuildMessageReactions,
             GatewayIntentBits.MessageContent,
         ],
+        partials: [Partials.Message, Partials.Channel, Partials.Reaction],
         presence: { activities: [{ name: config.bot.status, type: ActivityType.Listening }] },
     });
 
@@ -31,10 +45,28 @@ function createClient() {
     client.commands = loadCommands();
     client.aliases = buildAliases(client.commands);
     client.commandIds = new Map();
+    client.snipes = new SnipeStore();
+    client.giveaways = new GiveawayManager(client);
     client.music = new MusicManager(client);
+
+    let stopExpiry = null;
 
     client.on(Events.InteractionCreate, onInteraction);
     client.on(Events.MessageCreate, onMessage);
+    client.on(Events.MessageDelete, (message) => {
+        client.snipes.record(message);
+    });
+    client.on(Events.MessageReactionAdd, async (reaction, user) => {
+        if (user?.bot) return;
+        try {
+            if (reaction.partial) await reaction.fetch();
+            if (matchesGiveawayEmoji(reaction)) {
+                await client.giveaways.addReactionEntry(reaction, user);
+            }
+        } catch (error) {
+            log.warn('Reaction handling failed:', error.message);
+        }
+    });
     client.on(Events.VoiceStateUpdate, (oldState, newState) => {
         client.music.handleVoiceStateUpdate(oldState, newState).catch((error) => log.warn('Voice state handling failed:', error.message));
     });
@@ -44,6 +76,9 @@ function createClient() {
     client.once(Events.ClientReady, async (ready) => {
         log.ok(`Logged in as ${ready.user.tag} · ${ready.guilds.cache.size} servers on this shard`);
         await resolveBotEmojis(ready).catch((error) => log.warn('Could not resolve application emojis:', error.message));
+        await ready.application.fetch().catch(() => undefined);
+        client.giveaways.startLoop();
+        stopExpiry = startExpiryCleaner(ready);
         try {
             const commands = await ready.application.commands.fetch(config.discord.guildId ? { guildId: config.discord.guildId } : {});
             for (const command of commands.values()) client.commandIds.set(command.name, command.id);
@@ -56,6 +91,8 @@ function createClient() {
     client.shutdown = () => {
         stopping ??= (async () => {
             log.info('Shutting down...');
+            client.giveaways.stop();
+            stopExpiry?.();
             await client.music.shutdown().catch((error) => log.error('Music shutdown failed:', error));
             await client.destroy();
             return true;

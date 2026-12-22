@@ -3,8 +3,18 @@
 const emojis = require('../emojis');
 const i18n = require('../core/i18n');
 const stores = require('../core/stores');
+const { isOwner } = require('../core/permissions');
+const { handleAfkMessage } = require('../features/afk');
 const { say } = require('./guards');
+const views = require('../ui/views');
 const log = require('../core/logger').createLogger('messages');
+
+function resolveCommand(client, rawName) {
+    const name = rawName?.toLowerCase();
+    if (!name) return null;
+    const commandName = client.commands.has(name) ? name : client.aliases?.get(name);
+    return commandName ? client.commands.get(commandName) : null;
+}
 
 function extractInvocation(message, client) {
     const content = message.content?.trim();
@@ -15,6 +25,8 @@ function extractInvocation(message, client) {
     const mentionPrefixes = botId ? [`<@${botId}>`, `<@!${botId}>`] : [];
 
     let matched = null;
+    let usedNoPrefix = false;
+
     if (content.startsWith(guildPrefix)) {
         matched = guildPrefix;
     } else {
@@ -26,33 +38,78 @@ function extractInvocation(message, client) {
         }
     }
 
-    if (!matched) return null;
+    if (!matched && message.author?.id && stores.hasNoPrefix(message.author.id)) {
+        usedNoPrefix = true;
+        matched = '';
+    }
+
+    if (matched === null) return null;
+
     const body = content.slice(matched.length).trim();
     if (!body) return null;
 
     const parts = body.split(/\s+/);
     const rawName = parts.shift()?.toLowerCase();
-    if (!rawName) return null;
-
-    const commandName = client.commands.has(rawName) ? rawName : client.aliases?.get(rawName);
-    const command = commandName ? client.commands.get(commandName) : null;
+    const command = resolveCommand(client, rawName);
     if (!command) return null;
 
-    return { command, args: parts, prefix: guildPrefix };
+    return { command, args: parts, prefix: guildPrefix, usedNoPrefix, invoked: rawName };
+}
+
+function isBareBotMention(message, client) {
+    const botId = client.user?.id;
+    if (!botId) return false;
+    const trimmed = message.content?.trim();
+    return trimmed === `<@${botId}>` || trimmed === `<@!${botId}>`;
 }
 
 async function onMessage(message) {
     if (!message.guild || message.author?.bot) return;
-    const invocation = extractInvocation(message, message.client);
+
+    const client = message.client;
+    const invocation = extractInvocation(message, client);
+    const isAfkCommand = invocation?.command?.data?.name === 'afk';
+
+    await handleAfkMessage(message, { isAfkCommand }).catch((err) => log.warn('AFK message handling failed:', err.message));
+
+    if (isBareBotMention(message, client)) {
+        const prefix = stores.guildPrefix(message.guild.id);
+        const lines = [
+            views.withEmoji(emojis.check, `Hey <@${message.author.id}>! My prefix here is \`${prefix}\`.`),
+            views.withEmoji(emojis.info, `Run \`${prefix}help\` or \`/help\` to browse all commands.`),
+        ];
+        if (stores.hasNoPrefix(message.author.id)) {
+            lines.push(views.withEmoji(emojis.vip, 'Your global **No-Prefix Access** is active.'));
+        }
+        await message.reply({
+            components: [views.container().addTextDisplayComponents(views.text(lines.join('\n')))],
+            flags: views.V2,
+            allowedMentions: { parse: [], repliedUser: false },
+        }).catch(() => undefined);
+        return;
+    }
+
     if (!invocation) return;
 
-    const { command, args, prefix } = invocation;
+    if (!isOwner(message.author.id, client) && stores.isBlacklisted(message.author.id)) {
+        const block = stores.getBlacklist(message.author.id);
+        const reply = await say(
+            message,
+            `You are blacklisted from using this bot.${block?.reason ? ` Reason: **${block.reason}**` : ''}`,
+            { emoji: emojis.cross },
+        ).catch(() => null);
+        if (reply?.delete) setTimeout(() => reply.delete().catch(() => undefined), 5000);
+        return;
+    }
+
+    const { command, args, prefix, invoked } = invocation;
     const t = i18n.forGuild(message.guild);
     const ctx = {
-        client: message.client,
-        manager: message.client.music,
+        client,
+        manager: client.music,
         t,
         prefix,
+        invoked,
         isPrefix: true,
     };
 
@@ -68,4 +125,4 @@ async function onMessage(message) {
     }
 }
 
-module.exports = { onMessage, extractInvocation };
+module.exports = { onMessage, extractInvocation, isBareBotMention };

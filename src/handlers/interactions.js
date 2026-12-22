@@ -11,12 +11,16 @@ const {
 const emojis = require('../emojis');
 const i18n = require('../core/i18n');
 const stores = require('../core/stores');
+const { isOwner } = require('../core/permissions');
 const actions = require('../music/actions');
 const views = require('../ui/views');
+const { handleAfkInteraction } = require('../features/afk');
+const { handleRelationshipInteraction } = require('../features/relationships');
 const { checkVoice, say, IGNORED_CODES } = require('./guards');
 const { playFromSource } = require('../commands/play');
 const { searches } = require('../commands/search');
 const { showLyrics, pages: lyricsPages } = require('../commands/lyrics');
+const { handleHelpInteraction } = require('../commands/help');
 const log = require('../core/logger').createLogger('interactions');
 
 const { ID } = views;
@@ -179,6 +183,17 @@ async function handleLanguage(interaction, { t, manager }) {
 
 async function route(interaction) {
     if (!interaction.inCachedGuild()) return null;
+
+    if (!isOwner(interaction.user.id, interaction.client) && stores.isBlacklisted(interaction.user.id)) {
+        if (interaction.isAutocomplete()) return interaction.respond([]);
+        const block = stores.getBlacklist(interaction.user.id);
+        return say(
+            interaction,
+            `You are blacklisted from using this bot.${block?.reason ? ` Reason: **${block.reason}**` : ''}`,
+            { emoji: emojis.cross },
+        );
+    }
+
     const ctx = context(interaction);
 
     if (interaction.isChatInputCommand()) {
@@ -201,6 +216,10 @@ async function route(interaction) {
         if (id.startsWith(ID.likedPage)) return handleLikedPage(interaction, ctx);
         if (id.startsWith(ID.search)) return handleSearchPick(interaction, ctx);
         if (id === ID.language) return handleLanguage(interaction, ctx);
+        if (id === ID.helpCategory || id.startsWith(ID.helpPage)) return handleHelpInteraction(interaction, ctx);
+        if (id.startsWith('afk:')) return handleAfkInteraction(interaction);
+        if (id.startsWith('gwy:')) return interaction.client.giveaways?.handleJoinButton(interaction);
+        if (id.startsWith('rel:')) return handleRelationshipInteraction(interaction);
     }
     return null;
 }

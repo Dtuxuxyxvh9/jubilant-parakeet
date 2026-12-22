@@ -33,6 +33,7 @@ const FILTER_LABELS = {
 };
 
 const QUEUE_PAGE_SIZE = 10;
+const HELP_PAGE_SIZE = 10;
 const LYRICS_PAGE_SIZE = 2800;
 
 const ID = {
@@ -54,6 +55,8 @@ const ID = {
     likedPage: 'lk:',
     search: 's:',
     language: 'lang:set',
+    helpCategory: 'hc:',
+    helpPage: 'hp:',
 };
 
 const CUSTOM_EMOJI_PREFIX = /^<a?:\w+:\d+>/;
@@ -304,35 +307,262 @@ function searchView(t, { query, results, token }) {
     return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
 }
 
-function helpView(t, { commands, stats, prefix }) {
-    const c = container();
-    const prefixNote = prefix ? `\n-# ${withEmoji(emojis.dot, `Prefix: \`${prefix}\` (supports both \`/\` slash and \`${prefix}\` prefix commands)`)}` : '';
-    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.developer, t('commands.help.title'))}\n${t('commands.help.main_description')}${prefixNote}`));
-    c.addSeparatorComponents(separator());
-    const lines = commands.map((command) => `</${command.name}:${command.id || '0'}> ${command.description}`);
-    const plain = commands.map((command) => `\`/${command.name}\` ${command.description}`);
-    c.addTextDisplayComponents(text(`**${withEmoji(emojis.wickarrow, t('commands.help.commands_title'))}**\n${(commands.every((command) => command.id) ? lines : plain).join('\n')}`));
+const CATEGORY_GROUPS = [
+    'Music & Audio',
+    'Community & Fun',
+    'Config & Access',
+];
+
+const CATEGORY_META = {
+    playback: { label: 'Music Playback', emojiKey: 'play', group: 'Music & Audio', summary: 'Play, pause, skip, filters, volume & lyrics' },
+    queue: { label: 'Queue Controls', emojiKey: 'hastag', group: 'Music & Audio', summary: 'View queue, shuffle, move, jump & remove' },
+    favourites: { label: 'Liked Songs', emojiKey: 'like', group: 'Music & Audio', summary: 'Save, inspect & replay your favourite tracks' },
+    utility: { label: 'Utility & Info', emojiKey: 'info', group: 'Community & Fun', summary: 'Server, user, VC, snipe, banner & broadcast' },
+    fun: { label: 'Fun & Social', emojiKey: 'dance', group: 'Community & Fun', summary: 'Reactions, marry, adopt, ship, hack & posters' },
+    afk: { label: 'AFK System', emojiKey: 'idle', group: 'Community & Fun', summary: 'Global/server AFK status & missed ping log' },
+    image: { label: 'Image Studio', emojiKey: 'streaming', group: 'Community & Fun', summary: 'HD avatars, random memes & PNG filters' },
+    giveaway: { label: 'Giveaways', emojiKey: 'gwy', group: 'Community & Fun', summary: 'Start, pause, resume, end, reroll & delete' },
+    premium: { label: 'Premium', emojiKey: 'vip', group: 'Config & Access', summary: 'Keys, server slots, plans & claim management' },
+    settings: { label: 'Settings & Profile', emojiKey: 'manager', group: 'Config & Access', summary: 'Prefix, language, 24/7 & bot profile customization' },
+    owner: { label: 'Owner Controls', emojiKey: 'owner', group: 'Config & Access', summary: 'Bot-owner no-prefix access & user blacklist' },
+};
+
+function categoryMeta(category) {
+    return CATEGORY_META[category] || {
+        label: formatCategoryLabel(category),
+        emojiKey: 'dot',
+        group: 'Other',
+        summary: 'Bot commands',
+    };
+}
+
+function formatCategoryLabel(category) {
+    if (!category || category === 'all') return 'All Commands';
+    if (category === 'home') return 'Command Center';
+    if (category === 'afk') return 'AFK';
+    return CATEGORY_META[category]?.label || (category.charAt(0).toUpperCase() + category.slice(1));
+}
+
+function helpFooterRows(t, stats, inviteOverride) {
+    const rows = [];
+    const inviteUrl = inviteOverride || config.bot.invite;
+    const links = [
+        config.bot.supportServer && [t('commands.help.button_support'), config.bot.supportServer, emojis.info],
+        config.bot.website && [t('commands.help.button_website'), config.bot.website, emojis.arrowright],
+        inviteUrl && [t('ui.invite'), inviteUrl, emojis.add],
+    ].filter((item) => item && safeUrl(item[1]));
+
+    const footerBlocks = [];
     if (stats) {
-        c.addSeparatorComponents(separator());
-        c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.streaming, [
+        footerBlocks.push(text(`-# ${withEmoji(emojis.streaming, [
             t('commands.help.stats_servers', { count: stats.servers }),
             t('commands.help.stats_active', { count: stats.active }),
             t('commands.help.stats_uptime', { time: stats.uptime }),
             `${stats.ping} ms`,
         ].join(' · '))}`));
     }
-    const links = [
-        config.bot.supportServer && [t('commands.help.button_support'), config.bot.supportServer, emojis.info],
-        config.bot.website && [t('commands.help.button_website'), config.bot.website, emojis.arrowright],
-        config.bot.invite && [t('ui.invite'), config.bot.invite, emojis.add],
-    ].filter((item) => item && safeUrl(item[1]));
     if (links.length) {
-        c.addActionRowComponents(row(...links.map(([label, url, emoji]) => {
+        rows.push(row(...links.map(([label, url, emoji]) => {
             const btn = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
             if (emoji) btn.setEmoji(emoji);
             return btn;
         })));
     }
+    return { footerBlocks, linkRows: rows };
+}
+
+function buildCategorySelect(commands, categories, activeCategory) {
+    const menuOptions = [
+        {
+            label: 'Overview Dashboard',
+            description: `Browse ${categories.length} modules (${commands.length} total commands)`,
+            value: 'home',
+            default: activeCategory === 'home',
+            ...(emojis.developer ? { emoji: emojis.developer } : {}),
+        },
+        {
+            label: `All Commands (${commands.length})`,
+            description: 'Browse every command in alphabetical pages',
+            value: 'all',
+            default: activeCategory === 'all',
+            ...(emojis.hastag ? { emoji: emojis.hastag } : {}),
+        },
+        ...categories.slice(0, 23).map((cat) => {
+            const meta = categoryMeta(cat);
+            const count = commands.filter((cmd) => cmd.category === cat).length;
+            const icon = emojis[meta.emojiKey] || emojis.dot;
+            return {
+                label: truncate(`${meta.label} (${count})`, 100),
+                description: truncate(meta.summary, 100),
+                value: cat,
+                default: activeCategory === cat,
+                ...(icon ? { emoji: icon } : {}),
+            };
+        }),
+    ];
+
+    return row(new StringSelectMenuBuilder()
+        .setCustomId(ID.helpCategory)
+        .setPlaceholder(`Module: ${formatCategoryLabel(activeCategory)}`)
+        .addOptions(menuOptions));
+}
+
+function formatCommandEntry(cmd) {
+    const tag = cmd.id ? `</${cmd.name}:${cmd.id}>` : `\`/${cmd.name}\``;
+    const aliasText = cmd.aliases?.length
+        ? ` · ${cmd.aliases.slice(0, 3).map((a) => `\`${a}\``).join(', ')}`
+        : '';
+    const desc = truncate(cmd.description || '', 78);
+    return `> ${withEmoji(emojis.wickarrow, `${tag}${aliasText}`)}\n> -# ${desc}`;
+}
+
+function helpView(t, { commands, stats, prefix, category = null, page = 0, botAvatar = null, botName = 'Auralis', invite = null }) {
+    const categories = [...new Set(commands.map((cmd) => cmd.category).filter(Boolean))];
+    const hasCategories = categories.length > 1;
+    const defaultCategory = hasCategories ? 'home' : 'all';
+    const requested = category || defaultCategory;
+    const activeCategory = requested === 'home' && hasCategories
+        ? 'home'
+        : (requested !== 'all' && categories.includes(requested) ? requested : (requested === 'all' ? 'all' : defaultCategory));
+
+    const c = container();
+    const p = prefix || config.bot.prefix || '.';
+
+    if (activeCategory === 'home') {
+        const pingText = stats ? ` · **Ping:** \`${stats.ping}ms\`` : '';
+        headline(
+            c,
+            `### ${withEmoji(emojis.developer, `${escapeMarkdown(truncate(botName, 40))} — Command Center`)}\n`
+            + `${withEmoji(emojis.dot, `**Prefix:** \`${p}\` · **Slash:** \`/\` · **Commands:** \`${commands.length}\`${pingText}`)}\n`
+            + `-# Select a category from the menu below, or run \`${p}help <command>\` for detailed usage.`,
+            botAvatar,
+        );
+
+        for (const groupName of CATEGORY_GROUPS) {
+            const groupCats = categories.filter((cat) => categoryMeta(cat).group === groupName);
+            if (!groupCats.length) continue;
+            c.addSeparatorComponents(separator());
+            const lines = groupCats.map((cat) => {
+                const meta = categoryMeta(cat);
+                const list = commands.filter((cmd) => cmd.category === cat);
+                const preview = list.slice(0, 5).map((cmd) => `\`${cmd.name}\``).join(', ');
+                const extra = list.length > 5 ? `, +${list.length - 5}` : '';
+                const icon = emojis[meta.emojiKey] || emojis.dot;
+                return `${withEmoji(icon, `**${meta.label}** \`[${list.length}]\``)}\n> ${preview}${extra}`;
+            });
+            c.addTextDisplayComponents(text(`**${withEmoji(emojis.wickarrow, groupName)}**\n${lines.join('\n')}`));
+        }
+
+        const otherCats = categories.filter((cat) => !CATEGORY_GROUPS.includes(categoryMeta(cat).group));
+        if (otherCats.length) {
+            c.addSeparatorComponents(separator());
+            const lines = otherCats.map((cat) => {
+                const meta = categoryMeta(cat);
+                const list = commands.filter((cmd) => cmd.category === cat);
+                return `${withEmoji(emojis[meta.emojiKey] || emojis.dot, `**${meta.label}** \`[${list.length}]\``)} — ${list.slice(0, 4).map((cmd) => `\`${cmd.name}\``).join(', ')}`;
+            });
+            c.addTextDisplayComponents(text(lines.join('\n')));
+        }
+
+        c.addActionRowComponents(buildCategorySelect(commands, categories, 'home'));
+    } else {
+        const filtered = activeCategory === 'all' ? commands : commands.filter((cmd) => cmd.category === activeCategory);
+        const pages = Math.max(1, Math.ceil(filtered.length / HELP_PAGE_SIZE));
+        const safePage = Math.min(Math.max(0, page), pages - 1);
+        const slice = filtered.slice(safePage * HELP_PAGE_SIZE, (safePage + 1) * HELP_PAGE_SIZE);
+
+        const meta = categoryMeta(activeCategory);
+        const catEmoji = activeCategory === 'all' ? emojis.hastag : (emojis[meta.emojiKey] || emojis.developer);
+        const title = activeCategory === 'all' ? t('commands.help.commands_title') : meta.label;
+        const subtitle = activeCategory === 'all'
+            ? `Prefix: \`${p}\` · Slash: \`/\` · Total: \`${filtered.length}\``
+            : `${meta.summary} · \`${filtered.length}\` command${filtered.length === 1 ? '' : 's'}`;
+
+        headline(
+            c,
+            `### ${withEmoji(catEmoji, `${title} [${filtered.length}]`)}\n-# ${subtitle} · ${t('ui.page', { page: safePage + 1, pages })}`,
+            botAvatar,
+        );
+        c.addSeparatorComponents(separator());
+
+        const bodyLines = slice.map((cmd) => formatCommandEntry(cmd)).join('\n');
+        c.addTextDisplayComponents(text(bodyLines || `-# ${t('commands.nowplaying.footer_no_songs')}`));
+
+        if (hasCategories) {
+            c.addActionRowComponents(buildCategorySelect(commands, categories, activeCategory));
+        }
+
+        const navButtons = [];
+        if (hasCategories) {
+            navButtons.push(button(`${ID.helpPage}home:0`, 'Overview', ButtonStyle.Secondary, emojis.developer));
+        }
+        if (pages > 1) {
+            navButtons.push(
+                button(`${ID.helpPage}${activeCategory}:${safePage - 1}`, t('ui.back'), ButtonStyle.Secondary, emojis.previous).setDisabled(safePage <= 0),
+                button(`${ID.helpPage}${activeCategory}:${safePage + 1}`, t('ui.next'), ButtonStyle.Secondary, emojis.arrowright).setDisabled(safePage >= pages - 1),
+            );
+        }
+        if (navButtons.length) c.addActionRowComponents(row(...navButtons));
+    }
+
+    const { footerBlocks, linkRows } = helpFooterRows(t, stats, invite);
+    if (footerBlocks.length) {
+        c.addSeparatorComponents(separator());
+        footerBlocks.forEach((b) => c.addTextDisplayComponents(b));
+    }
+    linkRows.forEach((r) => c.addActionRowComponents(r));
+
+    return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
+}
+
+function commandDetailView(t, { command, id, prefix = '.', botAvatar = null }) {
+    const p = prefix || '.';
+    const meta = categoryMeta(command.category);
+    const catEmoji = emojis[meta.emojiKey] || emojis.developer;
+    const mention = id ? `</${command.name}:${id}>` : `\`/${command.name}\``;
+    const aliases = command.aliases?.length ? command.aliases.map((a) => `\`${a}\``).join(', ') : 'None';
+
+    const c = container();
+    headline(
+        c,
+        `### ${withEmoji(catEmoji, `Command — /${command.name}`)}\n`
+        + `${command.description || 'No description.'}\n`
+        + `-# Category: **${meta.label}**`,
+        botAvatar,
+    );
+    c.addSeparatorComponents(separator());
+
+    const optionLines = (command.options || []).map((opt) => {
+        if (opt.type === 1) {
+            const subOpts = (opt.options || []).map((s) => (s.required ? `<${s.name}>` : `[${s.name}]`)).join(' ');
+            return `> ${withEmoji(emojis.wickarrow, `\`${p}${command.name} ${opt.name}${subOpts ? ` ${subOpts}` : ''}\``)} — ${opt.description}`;
+        }
+        return `> ${withEmoji(emojis.dot, `\`${opt.required ? `<${opt.name}>` : `[${opt.name}]`}\``)} — ${opt.description}`;
+    });
+
+    const details = [
+        `${withEmoji(emojis.arrowright, `**Slash:** ${mention}`)}`,
+        `${withEmoji(emojis.arrowright, `**Prefix:** \`${p}${command.name}\``)}`,
+        `${withEmoji(emojis.dot, `**Aliases:** ${aliases}`)}`,
+    ];
+    if (command.category === 'owner') {
+        details.push(`${withEmoji(emojis.owner, '**Access:** Bot Owner Only')}`);
+    } else if (command.defaultMemberPermissions) {
+        details.push(`${withEmoji(emojis.admin, '**Required Permission:** Elevated Staff Permission')}`);
+    }
+
+    c.addTextDisplayComponents(text(details.join('\n')));
+
+    if (optionLines.length) {
+        c.addSeparatorComponents(separator());
+        c.addTextDisplayComponents(text(`**${withEmoji(emojis.hastag, 'Arguments & Subcommands')}**\n${optionLines.slice(0, 10).join('\n')}`));
+    }
+
+    c.addActionRowComponents(row(
+        button(`${ID.helpPage}${command.category || 'home'}:0`, `All ${meta.label}`, ButtonStyle.Primary, catEmoji),
+        button(`${ID.helpPage}home:0`, 'Overview', ButtonStyle.Secondary, emojis.developer),
+    ));
+
     return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
 }
 
@@ -378,7 +608,16 @@ module.exports = {
     V2,
     EPHEMERAL_V2,
     QUEUE_PAGE_SIZE,
+    HELP_PAGE_SIZE,
+    withEmoji,
     sourceEmoji,
+    text,
+    separator,
+    container,
+    button,
+    row,
+    headline,
+    pager,
     notice,
     playerPanel,
     endedPanel,
@@ -386,6 +625,8 @@ module.exports = {
     lyricsView,
     searchView,
     helpView,
+    commandDetailView,
+    CATEGORY_META,
     likedView,
     languageView,
     splitLyrics,
