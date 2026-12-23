@@ -65,10 +65,10 @@ function makeFakeMessage(client, { userId = ids.user, content = '', guildId = id
                 id: `${Date.now()}${sent.length + 1}`,
                 payload,
                 edits: [],
+                reactCalls: 0,
                 edit: async (p) => msg.edits.push(p),
-                react: async () => undefined,
+                react: async () => { msg.reactCalls += 1; },
                 delete: async () => { sentMessages.delete(msg.id); },
-                reactions: { removeAll: async () => undefined },
             };
             sent.push(payload);
             sentMessages.set(msg.id, msg);
@@ -239,7 +239,7 @@ test('SnipeStore, GiveawayManager, and pure-JS PNG image filters work reliably',
     const channel = makeFakeMessage(client).channel;
     client.channels.cache.set(channel.id, channel);
     const gm = new GiveawayManager(client);
-    const { record } = await gm.create({
+    const { record, message } = await gm.create({
         channel,
         hostId: 'host1',
         prize: 'Nitro Classic',
@@ -247,6 +247,27 @@ test('SnipeStore, GiveawayManager, and pure-JS PNG image filters work reliably',
         durationMs: 60_000,
     });
     assert.ok(record.messageId);
+    assert.equal(message.reactCalls, 0);
+    assert.equal(gm.addReactionEntry, undefined);
+    const initialJson = JSON.stringify(message.edits.at(-1).components[0].toJSON());
+    assert.doesNotMatch(initialJson, /react with/i);
+    assert.match(initialJson, /Click \*\*Enter Giveaway\*\* below to participate!/);
+    assert.match(initialJson, new RegExp(`gwy:join:${record.messageId}`));
+
+    const buttonReplies = [];
+    await gm.handleJoinButton({
+        customId: `gwy:join:${record.messageId}`,
+        user: { id: 'entrant1' },
+        member: { roles: { cache: new Map() } },
+        message,
+        isButton: () => true,
+        reply: async (p) => { buttonReplies.push(p); },
+    });
+    assert.match(JSON.stringify(buttonReplies[0]), /You entered the giveaway!/);
+    assert.match(JSON.stringify(message.edits.at(-1).components[0].toJSON()), /Enter Giveaway \(1\)/);
+
+    const leave = await gm.addParticipant(record.messageId, 'entrant1');
+    assert.equal(leave.joined, false);
     const join = await gm.addParticipant(record.messageId, 'entrant1');
     assert.equal(join.joined, true);
     await gm.pause(record.messageId);
@@ -433,4 +454,41 @@ test('ship card disables pings via allowedMentions', async () => {
     await onMessage(msg);
     assert.equal(msg.sent.length, 1);
     assert.deepEqual(msg.sent[0].allowedMentions, { parse: [], repliedUser: false });
+});
+
+test('every Website button uses https://auralis.pntr.dev/', async () => {
+    assert.equal(config.bot.website, 'https://auralis.pntr.dev/');
+
+    const collectLinkButtons = (payload) => {
+        const urls = [];
+        const walk = (n) => {
+            if (n.type === ComponentType.Button && n.url) urls.push({ label: n.label, url: n.url });
+            (n.components || []).forEach(walk);
+            if (n.accessory) walk(n.accessory);
+        };
+        payload.components.map((c) => c.toJSON()).forEach(walk);
+        return urls;
+    };
+
+    const client = makeFakeClient();
+    const botinfoMsg = makeFakeMessage(client, { content: '.botinfo' });
+    await onMessage(botinfoMsg);
+    const inviteMsg = makeFakeMessage(client, { content: '.invite' });
+    await onMessage(inviteMsg);
+    const helpMsg = makeFakeMessage(client, { content: '.help' });
+    await onMessage(helpMsg);
+
+    for (const [label, payload] of [['botinfo', botinfoMsg.sent[0]], ['invite', inviteMsg.sent[0]], ['help', helpMsg.sent[0]]]) {
+        const webBtn = collectLinkButtons(payload).find((b) => b.label === 'Website');
+        assert.ok(webBtn, `${label}: expected a Website button`);
+        assert.equal(webBtn.url, 'https://auralis.pntr.dev/', `${label}: wrong Website URL`);
+    }
+});
+
+test('configured owners include all three owner IDs', () => {
+    const client = makeFakeClient();
+    for (const id of ['1519086187334340636', '932539875272568843', '1530762097213050880']) {
+        assert.ok(config.bot.ownerID.includes(id), `missing owner ID ${id}`);
+        assert.equal(isOwner(id, client), true, `isOwner failed for ${id}`);
+    }
 });

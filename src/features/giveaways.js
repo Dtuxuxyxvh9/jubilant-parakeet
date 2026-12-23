@@ -69,7 +69,7 @@ function buildGiveawayPayload(g) {
     c.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
 
     if (!g.ended) {
-        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Click **Enter Giveaway** below${emojis.gwy ? ` or react with ${emojis.gwy}` : ''} to participate!`));
+        c.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# Click **Enter Giveaway** below to participate!'));
         const joinBtn = new ButtonBuilder()
             .setCustomId(`gwy:join:${g.messageId || 'pending'}`)
             .setLabel(g.paused ? `Paused (${count})` : `Enter Giveaway (${count})`)
@@ -130,7 +130,6 @@ class GiveawayManager {
         const record = { ...draft, messageId: msg.id };
         await stores.setGiveaway(record);
         await msg.edit(buildGiveawayPayload(record)).catch(() => undefined);
-        if (emojis.gwy) await msg.react(emojis.gwy).catch(() => undefined);
         return { record, message: msg };
     }
 
@@ -152,25 +151,6 @@ class GiveawayManager {
         const updated = { ...g, participants };
         await stores.setGiveaway(updated);
         return { ok: true, joined: true, record: updated };
-    }
-
-    async addReactionEntry(reaction, user) {
-        if (!user || user.bot || !reaction.message?.guild) return;
-        const g = stores.getGiveaway(reaction.message.id);
-        if (!g || g.ended || g.paused) return;
-        if (g.requiredRoleId) {
-            const member = await reaction.message.guild.members.fetch(user.id).catch(() => null);
-            if (!member?.roles?.cache?.has(g.requiredRoleId)) {
-                await reaction.users.remove(user.id).catch(() => undefined);
-                return;
-            }
-        }
-        const participants = Array.isArray(g.participants) ? [...g.participants] : [];
-        if (participants.includes(user.id)) return;
-        participants.push(user.id);
-        const updated = { ...g, participants };
-        await stores.setGiveaway(updated);
-        await reaction.message.edit(buildGiveawayPayload(updated)).catch(() => undefined);
     }
 
     async handleJoinButton(interaction) {
@@ -213,10 +193,7 @@ class GiveawayManager {
             await stores.setGiveaway(endedRecord);
 
             const { channel, message } = await this.fetchMessage(endedRecord);
-            if (message) {
-                await message.edit(buildGiveawayPayload(endedRecord)).catch(() => undefined);
-                await message.reactions.removeAll().catch(() => undefined);
-            }
+            if (message) await message.edit(buildGiveawayPayload(endedRecord)).catch(() => undefined);
             if (channel) {
                 const text = winners.length
                     ? `${withEmoji(emojis.gwy, `Congratulations ${winners.map((w) => `<@${w}>`).join(', ')}! You won **${escapeMarkdown(endedRecord.prize)}** hosted by <@${endedRecord.hostId}>!`)}`

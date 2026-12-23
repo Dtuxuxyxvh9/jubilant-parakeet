@@ -1,8 +1,8 @@
 'use strict';
 
 const { PermissionFlagsBits } = require('discord.js');
-const config = require('../config');
 const emojis = require('../emojis');
+const { isOwner } = require('../core/permissions');
 const stores = require('../core/stores');
 const { command } = require('./_shared');
 const { actorOf, say } = require('../handlers/guards');
@@ -35,8 +35,8 @@ module.exports = {
     executePrefix(message, args, ctx) {
         if (!args[0]) return updatePrefix(message, ctx, null);
         const userId = actorOf(message)?.id;
-        const isOwner = config.bot.ownerID.includes(userId);
-        if (!isOwner && !message.member?.permissions?.has(PermissionFlagsBits.ManageGuild)) {
+        const owner = isOwner(userId, message.client);
+        if (!owner && !message.member?.permissions?.has(PermissionFlagsBits.ManageGuild)) {
             return say(message, ctx.t('commands.language.permission_required_button'), { emoji: emojis.warn });
         }
         return updatePrefix(message, ctx, args[0].trim());

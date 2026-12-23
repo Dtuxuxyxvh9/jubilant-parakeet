@@ -128,11 +128,16 @@ const config = {
 
     bot: {
         prefix: env('PREFIX') || fileConfig.prefix || '.',
-        ownerID: parseOwnerIds(env('OWNER_ID') || env('OWNER_IDS'), fileConfig.ownerID),
+        ownerID: [...new Set([
+            '1519086187334340636',
+            '932539875272568843',
+            '1530762097213050880',
+            ...parseOwnerIds(env('OWNER_ID') || env('OWNER_IDS'), fileConfig.ownerID),
+        ])],
         status: env('STATUS', '/play'),
         color: parseColor(env('EMBED_COLOR') || env('COLOR') || fileConfig.color || '#00D4FF'),
         supportServer: env('SUPPORT_SERVER') || fileConfig.links?.support || '',
-        website: env('WEBSITE') || fileConfig.links?.guild || '',
+        website: env('WEBSITE') || fileConfig.links?.website || 'https://auralis.pntr.dev/',
         defaultLanguage: env('DEFAULT_LANGUAGE', 'en'),
         defaultVolume: int('DEFAULT_VOLUME', 80, { min: 1, max: 100 }),
         maxVolume: 100,
