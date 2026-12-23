@@ -90,7 +90,7 @@ const text = (content) => new TextDisplayBuilder().setContent(content);
 const separator = (large = false) => new SeparatorBuilder()
     .setDivider(true)
     .setSpacing(large ? SeparatorSpacingSize.Large : SeparatorSpacingSize.Small);
-const container = (color = config.bot.color) => new ContainerBuilder().setAccentColor(color);
+const container = () => new ContainerBuilder();
 const button = (customId, label, style = ButtonStyle.Secondary, emoji = null) => {
     const builder = new ButtonBuilder()
         .setCustomId(customId)

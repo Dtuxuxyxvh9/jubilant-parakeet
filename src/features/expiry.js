@@ -19,7 +19,7 @@ async function cleanExpired(client) {
             try {
                 const user = await client.users.fetch(entry.userId);
                 if (user) {
-                    const c = new ContainerBuilder().setAccentColor(config.bot.color)
+                    const c = new ContainerBuilder()
                         .addTextDisplayComponents(new TextDisplayBuilder().setContent(
                             `${emojis.info ? `${emojis.info} ` : ''}**Your Global No-Prefix Access has expired.**\n`
                             + 'You will need the server prefix again to run text commands.',

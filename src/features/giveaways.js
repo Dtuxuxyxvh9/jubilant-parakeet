@@ -35,7 +35,7 @@ function pickWinners(participants, count, hostId) {
 }
 
 function buildGiveawayPayload(g) {
-    const c = new ContainerBuilder().setAccentColor(config.bot.color);
+    const c = new ContainerBuilder();
     const prize = escapeMarkdown(truncate(g.prize || 'Giveaway', 150));
     const count = (g.participants || []).length;
 
@@ -221,7 +221,7 @@ class GiveawayManager {
                 const text = winners.length
                     ? `${withEmoji(emojis.gwy, `Congratulations ${winners.map((w) => `<@${w}>`).join(', ')}! You won **${escapeMarkdown(endedRecord.prize)}** hosted by <@${endedRecord.hostId}>!`)}`
                     : `${withEmoji(emojis.info, `The giveaway for **${escapeMarkdown(endedRecord.prize)}** ended with no participants.`)}`;
-                const c = new ContainerBuilder().setAccentColor(config.bot.color)
+                const c = new ContainerBuilder()
                     .addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
                 await channel.send({
                     components: [c],
@@ -248,7 +248,7 @@ class GiveawayManager {
         const { channel, message } = await this.fetchMessage(updated);
         if (message) await message.edit(buildGiveawayPayload(updated)).catch(() => undefined);
         if (channel) {
-            const c = new ContainerBuilder().setAccentColor(config.bot.color)
+            const c = new ContainerBuilder()
                 .addTextDisplayComponents(new TextDisplayBuilder().setContent(
                     withEmoji(emojis.gwy, `New winner${winners.length > 1 ? 's' : ''} for **${escapeMarkdown(updated.prize)}**: ${winners.map((w) => `<@${w}>`).join(', ')}!`),
                 ));
@@ -347,7 +347,7 @@ async function resolveTargetGiveaway(source, messageIdArg, { filter, emptyMessag
             ...(emojis.gwy ? { emoji: emojis.gwy } : {}),
         })));
 
-    const c = new ContainerBuilder().setAccentColor(config.bot.color)
+    const c = new ContainerBuilder()
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(withEmoji(emojis.gwy, 'Multiple matching giveaways found. Select one below:')))
         .addActionRowComponents(new ActionRowBuilder().addComponents(menu));
 
@@ -366,7 +366,7 @@ async function resolveTargetGiveaway(source, messageIdArg, { filter, emptyMessag
         if (sel.user.id !== actor.id) return say(sel, 'Only the command user can select a giveaway.', { emoji: emojis.warn });
         collector.stop('picked');
         const picked = stores.getGiveaway(sel.values[0]);
-        if (!picked) return sel.update({ ...{ components: [new ContainerBuilder().setAccentColor(config.bot.color).addTextDisplayComponents(new TextDisplayBuilder().setContent(withEmoji(emojis.cross, 'Giveaway no longer exists.')))] }, flags: MessageFlags.IsComponentsV2 });
+        if (!picked) return sel.update({ ...{ components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(withEmoji(emojis.cross, 'Giveaway no longer exists.')))] }, flags: MessageFlags.IsComponentsV2 });
         return onResolved(picked, sel, true);
     });
     return null;

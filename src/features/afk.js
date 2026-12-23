@@ -31,7 +31,7 @@ function buildSetupPayload(user, reason) {
     const cleanReason = String(reason || DEFAULT_REASON).trim().slice(0, 400) || DEFAULT_REASON;
     pendingReasons.set(token, { userId: user.id, reason: cleanReason });
 
-    const c = new ContainerBuilder().setAccentColor(config.bot.color);
+    const c = new ContainerBuilder();
     const thumb = safeUrl(user.displayAvatarURL?.({ size: 256 }));
     const header = `### ${withEmoji(emojis.hide || emojis.idle, 'AFK Status Setup')}\nChoose where you want your AFK status enabled:`;
     if (thumb) {
@@ -77,7 +77,7 @@ function buildSetupPayload(user, reason) {
 
 function buildActivatedPayload(user, scopeId, reason) {
     const scopeLabel = scopeId === 'GLOBAL' ? 'Global AFK' : 'Server AFK';
-    const c = new ContainerBuilder().setAccentColor(config.bot.color)
+    const c = new ContainerBuilder()
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(
             `### ${withEmoji(emojis.check, `${scopeLabel} Enabled`)}\n`
             + `${withEmoji(emojis.idle, `<@${user.id}> is now AFK.`)}\n`
@@ -104,7 +104,7 @@ async function handleAfkMessage(message, { isAfkCommand = false } = {}) {
             const duration = formatRelativeDuration(Math.max(0, Date.now() - Number(ownAfk.since || Date.now())));
             const scopeLabel = ownAfk.scopeId === 'GLOBAL' ? 'Global AFK' : 'Server AFK';
 
-            const c = new ContainerBuilder().setAccentColor(config.bot.color);
+            const c = new ContainerBuilder();
             const thumb = safeUrl(message.author.displayAvatarURL?.({ size: 256 }));
             const welcomeText = `### ${withEmoji(emojis.check, 'Welcome back!')}\n`
                 + `${withEmoji(emojis.timer || emojis.duration, `**Away for:** ${duration} (${formatTimestamp(ownAfk.since, 'R')} · ${scopeLabel})`)}\n`
@@ -160,7 +160,7 @@ async function handleAfkMessage(message, { isAfkCommand = false } = {}) {
     }
 
     if (lines.length) {
-        const c = new ContainerBuilder().setAccentColor(config.bot.color)
+        const c = new ContainerBuilder()
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.slice(0, 5).join('\n')));
         await message.reply({
             components: [c],
@@ -182,7 +182,7 @@ async function handleAfkInteraction(interaction) {
             const linkPart = m.url ? ` · [Jump](${m.url})` : '';
             return `\`${idx + 1}.\` <@${m.mentionerId}> — **${m.count}** ping${m.count === 1 ? '' : 's'} in <#${m.channelId}>${linkPart}`;
         });
-        const c = new ContainerBuilder().setAccentColor(config.bot.color)
+        const c = new ContainerBuilder()
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(
                 `### ${withEmoji(emojis.info, 'Missed Pings')}\n${lines.join('\n')}`,
             ));
@@ -197,7 +197,7 @@ async function handleAfkInteraction(interaction) {
 
     pendingReasons.delete(token);
     if (action === 'cancel') {
-        const c = new ContainerBuilder().setAccentColor(config.bot.color)
+        const c = new ContainerBuilder()
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(withEmoji(emojis.cross, 'AFK setup cancelled.')));
         return interaction.update({ components: [c], flags: MessageFlags.IsComponentsV2 });
     }

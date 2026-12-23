@@ -26,9 +26,8 @@ function runRoleInfo(source, args = []) {
 
     const perms = KEY_PERMS.filter(([bit]) => role.permissions?.has(bit)).map(([, label]) => label);
     const colorHex = role.hexColor === '#000000' ? 'Default' : role.hexColor;
-    const accent = role.color || undefined;
 
-    const c = views.container(accent);
+    const c = views.container();
     c.addTextDisplayComponents(views.text(
         `### ${views.withEmoji(emojis.catMod, escapeMarkdown(truncate(role.name, 80)))}\n`
         + `**Mention:** <@&${role.id}> · **ID:** \`${role.id}\``,

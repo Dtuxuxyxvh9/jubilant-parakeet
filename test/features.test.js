@@ -297,6 +297,7 @@ test('helpView renders overview, all categories, command detail card, and autoco
         assert.ok(chars <= 4000, `${label}: exceeded 4000 chars (${chars})`);
         assert.equal(new Set(idsFound).size, idsFound.length, `${label}: duplicate custom ids`);
         assert.equal(/\p{Extended_Pictographic}/u.test(JSON.stringify(json)), false, `${label}: found standard unicode emoji`);
+        for (const rootComp of json) assert.equal(rootComp.accent_color, undefined, `${label}: unexpected accent_color`);
     };
 
     const overview = views.helpView(t, {

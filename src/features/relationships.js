@@ -30,7 +30,7 @@ function makeButton(customId, label, style, emoji) {
 }
 
 function buildStatusCard(user, rel) {
-    const c = new ContainerBuilder().setAccentColor(config.bot.color);
+    const c = new ContainerBuilder();
     const thumb = safeUrl(user.displayAvatarURL?.({ size: 256 }));
     const title = `### ${withEmoji(emojis.statsMembership || emojis.like, `${user.displayName || user.username}'s Family`)}`;
     if (thumb) {
@@ -66,7 +66,7 @@ function createProposal({ type, proposer, target }) {
     proposals.set(token, { type, proposerId: proposer.id, targetId: target.id });
 
     const isMarry = type === 'marry';
-    const c = new ContainerBuilder().setAccentColor(config.bot.color)
+    const c = new ContainerBuilder()
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(
             `### ${withEmoji(isMarry ? (emojis.add || emojis.like) : (emojis.catGeneral || emojis.gwy), isMarry ? 'Marriage Proposal' : 'Adoption Request')}`,
         ))
@@ -99,7 +99,7 @@ async function handleRelationshipInteraction(interaction) {
     }
 
     proposals.delete(token);
-    const c = new ContainerBuilder().setAccentColor(config.bot.color);
+    const c = new ContainerBuilder();
 
     if (action === 'decline') {
         c.addTextDisplayComponents(new TextDisplayBuilder().setContent(

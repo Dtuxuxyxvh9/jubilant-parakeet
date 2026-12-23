@@ -41,6 +41,9 @@ function validate(payload) {
     assert.ok(count <= 40, `too many components: ${count}`);
     assert.ok(textLength <= 4000, `too much text: ${textLength}`);
     assert.equal(new Set(customIds).size, customIds.length, 'custom ids must be unique');
+    for (const rootComp of json) {
+        assert.equal(rootComp.accent_color, undefined, 'containers must not have a side accent color strip');
+    }
     return { json, count, textLength, customIds };
 }
 

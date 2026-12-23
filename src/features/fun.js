@@ -48,7 +48,7 @@ async function fetchReactionGif(sources = [], fetchImpl = fetch) {
 }
 
 function buildFunCard({ header, body, imageUrl, footer, allowedUsers = [] }) {
-    const c = new ContainerBuilder().setAccentColor(config.bot.color);
+    const c = new ContainerBuilder();
     if (header) {
         c.addTextDisplayComponents(new TextDisplayBuilder().setContent(header));
         c.addSeparatorComponents(new SeparatorBuilder());
