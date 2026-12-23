@@ -9,7 +9,7 @@ module.exports = createReactionCommand({
     name: 'wave',
     aliases: ['greet', 'hi'],
     title: 'Wave',
-    emoji: emojis.dance,
+    emoji: emojis.catSocials,
     description: 'Wave hello to someone',
     sources: [src('nekos.best', 'wave'), src('otakugifs', 'wave')],
     messages: {

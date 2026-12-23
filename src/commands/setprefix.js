@@ -9,7 +9,7 @@ const { actorOf, say } = require('../handlers/guards');
 
 async function updatePrefix(source, { t }, newPrefix) {
     if (!newPrefix) {
-        return say(source, `Current prefix: \`${stores.guildPrefix(source.guild.id)}\``, { emoji: emojis.info });
+        return say(source, `Current prefix: \`${stores.guildPrefix(source.guild.id)}\``, { emoji: emojis.helpPrefix || emojis.info });
     }
     if (newPrefix.length > 5) {
         return say(source, 'Prefix cannot be longer than 5 characters.', { emoji: emojis.warn });
@@ -18,7 +18,7 @@ async function updatePrefix(source, { t }, newPrefix) {
         return say(source, 'Prefix cannot contain spaces.', { emoji: emojis.warn });
     }
     await stores.setGuildPrefix(source.guild.id, newPrefix);
-    return say(source, `Server prefix updated to \`${newPrefix}\`.`, { emoji: emojis.check });
+    return say(source, `Server prefix updated to \`${newPrefix}\`.`, { emoji: emojis.edit || emojis.check });
 }
 
 module.exports = {

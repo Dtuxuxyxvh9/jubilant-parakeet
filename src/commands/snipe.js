@@ -18,7 +18,7 @@ async function runSnipe(source, args = []) {
         const canManage = source.member?.permissions?.has(PermissionFlagsBits.ManageMessages) || isOwner(user.id, client);
         if (!canManage) return say(source, 'You need `Manage Messages` permission to clear channel snipes.', { emoji: emojis.warn });
         client.snipes?.clear(channel.id);
-        return say(source, 'Cleared sniped messages for this channel.', { emoji: emojis.check });
+        return say(source, 'Cleared sniped messages for this channel.', { emoji: emojis.del || emojis.check });
     }
 
     const pos = isInteraction(source)
@@ -34,9 +34,9 @@ async function runSnipe(source, args = []) {
     const c = views.container();
     views.headline(
         c,
-        `### ${views.withEmoji(emojis.info, `Sniped Message (${pos}/${historyCount})`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Author:** <@${snipe.authorId}> (${escapeMarkdown(snipe.authorTag)})`)}\n`
-        + `${views.withEmoji(emojis.duration, `**Deleted:** ${formatTimestamp(snipe.timestamp, 'R')}`)}`,
+        `### ${views.withEmoji(emojis.unhide, `Sniped Message (${pos}/${historyCount})`)}\n`
+        + `${views.withEmoji(emojis.statsMessages, `**Author:** <@${snipe.authorId}> (${escapeMarkdown(snipe.authorTag)})`)}\n`
+        + `${views.withEmoji(emojis.timer, `**Deleted:** ${formatTimestamp(snipe.timestamp, 'R')}`)}`,
         safeUrl(snipe.authorAvatar),
     );
     c.addSeparatorComponents(views.separator());

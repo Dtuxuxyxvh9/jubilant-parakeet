@@ -56,8 +56,8 @@ async function runPremiumGen(source, args = []) {
     const durLabel = parsed.ms ? formatRelativeDuration(parsed.ms) : 'Permanent';
     const c = views.container();
     c.addTextDisplayComponents(views.text(
-        `### ${views.withEmoji(emojis.vip, `Generated ${count} Premium Code${count > 1 ? 's' : ''}`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Type:** \`${target}\` · **Duration:** \`${durLabel}\``)}`
+        `### ${views.withEmoji(emojis.premium, `Generated ${count} Premium Code${count > 1 ? 's' : ''}`)}\n`
+        + `**Type:** \`${target}\` · **Duration:** \`${durLabel}\``
         + (target === 'user' ? ` · **Quota:** \`${quota}\` server(s)` : ''),
     ));
     c.addSeparatorComponents(views.separator());

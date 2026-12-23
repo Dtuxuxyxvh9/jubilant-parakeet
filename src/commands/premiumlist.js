@@ -13,13 +13,13 @@ async function runPremiumList(source) {
     if (!auth.ok) return auth.reply();
 
     const users = stores.getAllUserPremium().map((u) => ({
-        line: `${views.withEmoji(emojis.owner, `<@${u.userId}> (\`${u.userId}\`)`)} · \`${u.claimedGuilds?.length || 0}/${u.serverQuota || 1}\` slots · ${formatExpiry(u.expiresAt)}`,
+        line: `${views.withEmoji(emojis.premiumUser, `<@${u.userId}> (\`${u.userId}\`)`)} · \`${u.claimedGuilds?.length || 0}/${u.serverQuota || 1}\` slots · ${formatExpiry(u.expiresAt)}`,
     }));
     const guilds = stores.getAllGuildPremium().map((g) => ({
-        line: `${views.withEmoji(emojis.vip, guildLabel(source.client, g.guildId))} · ${formatExpiry(g.expiresAt)}`,
+        line: `${views.withEmoji(emojis.premiumServer, guildLabel(source.client, g.guildId))} · ${formatExpiry(g.expiresAt)}`,
     }));
     const codes = stores.getAllPremiumCodes({ unusedOnly: true }).map((c) => ({
-        line: `${views.withEmoji(emojis.dot, `Code \`${c.code}\``)} · ${c.target} · ${c.durationMs ? formatRelativeDuration(c.durationMs) : 'Permanent'}`,
+        line: `${views.withEmoji(emojis.verified, `Code \`${c.code}\``)} · ${c.target} · ${c.durationMs ? formatRelativeDuration(c.durationMs) : 'Permanent'}`,
     }));
 
     const items = [...users, ...guilds, ...codes];

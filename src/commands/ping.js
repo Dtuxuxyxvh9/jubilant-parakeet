@@ -14,9 +14,9 @@ function buildPingContainer(client, restMs) {
 
     const c = views.container();
     c.addTextDisplayComponents(views.text(
-        `### ${views.withEmoji(emojis.streaming, 'Pong! Latency Check')}\n`
-        + `${views.withEmoji(emojis.dot, `**WebSocket Heartbeat:** \`${wsPing}ms\``)}\n`
-        + `${views.withEmoji(emojis.duration, `**REST Round-Trip:** \`${restMs}ms\``)}\n`
+        `### ${views.withEmoji(emojis.statsActivity, 'Pong! Latency Check')}\n`
+        + `${views.withEmoji(emojis.statsOverview, `**WebSocket Heartbeat:** \`${wsPing}ms\``)}\n`
+        + `${views.withEmoji(emojis.timer, `**REST Round-Trip:** \`${restMs}ms\``)}\n`
         + nodeLines,
     ));
     return { components: [c], flags: views.V2, allowedMentions: { parse: [] } };

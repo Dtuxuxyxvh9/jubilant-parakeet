@@ -57,22 +57,22 @@ async function runShip(source, args = []) {
 
     const score = computeShipScore(user1.id, user2.id);
     const filled = Math.round(score / 10);
-    const fillIcon = emojis.like || '■';
-    const emptyIcon = emojis.dot || '□';
-    const meter = Array.from({ length: 10 }, (_, i) => (i < filled ? fillIcon : emptyIcon)).join(' ');
+    const fillIcon = emojis.barOn || emojis.like || '■';
+    const emptyIcon = emojis.barOff || emojis.dot || '□';
+    const meter = Array.from({ length: 10 }, (_, i) => (i < filled ? fillIcon : emptyIcon)).join('');
     const shipName = makeShipName(user1.displayName || user1.username, user2.displayName || user2.username);
 
     const c = views.container();
-    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.like, 'Love Ship Calculator')}`));
+    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.add, 'Love Ship Calculator')}`));
     c.addSeparatorComponents(views.separator());
     c.addTextDisplayComponents(views.text(
-        `<@${user1.id}> ${emojis.like || '+'} <@${user2.id}>\n`
-        + `${views.withEmoji(emojis.wickarrow, `**Ship Name:** \`${escapeMarkdown(truncate(shipName, 40))}\``)}\n`
-        + `${views.withEmoji(emojis.dot, `**Compatibility:** \`${score}%\``)}\n`
+        `<@${user1.id}> ${emojis.add || '+'} <@${user2.id}>\n`
+        + `${views.withEmoji(emojis.catSocials, `**Ship Name:** \`${escapeMarkdown(truncate(shipName, 40))}\``)}\n`
+        + `${views.withEmoji(emojis.counter, `**Compatibility:** \`${score}%\``)}\n`
         + `${meter}\n\n`
         + `**Verdict:** ${verdict(score)}`,
     ));
-    c.addTextDisplayComponents(views.text(`-# ${views.withEmoji(emojis.dot, `Requested by ${escapeMarkdown(actor.displayName || actor.username)}`)}`));
+    c.addTextDisplayComponents(views.text(`-# Requested by ${escapeMarkdown(actor.displayName || actor.username)}`));
 
     return respond(source, {
         components: [c],

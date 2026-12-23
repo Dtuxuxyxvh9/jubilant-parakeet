@@ -20,7 +20,7 @@ async function runGDelete(source, args = []) {
         onResolved: async (g, responder, isUpdate) => {
             const res = await source.client.giveaways.remove(g.messageId);
             const msg = res.ok ? `Deleted giveaway **${g.prize}**.` : 'Giveaway not found.';
-            const emoji = res.ok ? emojis.check : emojis.warn;
+            const emoji = res.ok ? (emojis.del || emojis.check) : emojis.warn;
             if (isUpdate) return responder.update({ ...views.notice(msg, { emoji }), flags: views.V2 });
             return say(responder, msg, { emoji });
         },

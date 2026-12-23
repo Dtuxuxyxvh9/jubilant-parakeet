@@ -61,7 +61,7 @@ async function runClaim(source, ctx, args = []) {
     return say(
         source,
         `Claimed **Server Premium** for ${guildLabel(source.client, guildId)} (${formatExpiry(res.guild.expiresAt)})! Slots used: \`${res.user.claimedGuilds.length}/${res.user.serverQuota}\`.`,
-        { emoji: emojis.check },
+        { emoji: emojis.claim || emojis.check },
     );
 }
 

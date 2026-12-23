@@ -91,7 +91,7 @@ async function sendPaginatedList(source, { items, pageSize = 8, renderPage, empt
         const c = renderPage(slice, p, totalPages, items.length);
         if (totalPages > 1) {
             c.addActionRowComponents(views.row(
-                views.button(`${prefix}:prev`, 'Previous', ButtonStyle.Secondary, emojis.previous).setDisabled(disableAll || p <= 0),
+                views.button(`${prefix}:prev`, 'Previous', ButtonStyle.Secondary, emojis.arrowleft || emojis.previous).setDisabled(disableAll || p <= 0),
                 views.button(`${prefix}:next`, 'Next', ButtonStyle.Secondary, emojis.arrowright).setDisabled(disableAll || p >= totalPages - 1),
                 views.button(`${prefix}:close`, 'Close', ButtonStyle.Danger, emojis.cross).setDisabled(disableAll),
             ));

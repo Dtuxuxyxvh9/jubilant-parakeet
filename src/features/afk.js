@@ -33,7 +33,7 @@ function buildSetupPayload(user, reason) {
 
     const c = new ContainerBuilder().setAccentColor(config.bot.color);
     const thumb = safeUrl(user.displayAvatarURL?.({ size: 256 }));
-    const header = `### ${withEmoji(emojis.idle, 'AFK Status Setup')}\nChoose where you want your AFK status enabled:`;
+    const header = `### ${withEmoji(emojis.hide || emojis.idle, 'AFK Status Setup')}\nChoose where you want your AFK status enabled:`;
     if (thumb) {
         c.addSectionComponents(new SectionBuilder()
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(header))
@@ -44,21 +44,21 @@ function buildSetupPayload(user, reason) {
 
     c.addSeparatorComponents(new SeparatorBuilder());
     c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        `${withEmoji(emojis.streaming, '**Global AFK**')} — Active across every server with this bot.\n`
-        + `${withEmoji(emojis.dot, '**Server AFK**')} — Active only in this server.\n\n`
+        `${withEmoji(emojis.home || emojis.streaming, '**Global AFK**')} — Active across every server with this bot.\n`
+        + `${withEmoji(emojis.catServer || emojis.dot, '**Server AFK**')} — Active only in this server.\n\n`
         + `**Reason:** ${escapeMarkdown(truncate(cleanReason, 250))}`,
     ));
     const globalBtn = new ButtonBuilder()
         .setCustomId(`afk:global:${token}`)
         .setLabel('Global AFK')
         .setStyle(ButtonStyle.Primary);
-    if (emojis.streaming || emojis.check) globalBtn.setEmoji(emojis.streaming || emojis.check);
+    if (emojis.home || emojis.check) globalBtn.setEmoji(emojis.home || emojis.check);
 
     const serverBtn = new ButtonBuilder()
         .setCustomId(`afk:server:${token}`)
         .setLabel('Server AFK')
         .setStyle(ButtonStyle.Secondary);
-    if (emojis.dot || emojis.info) serverBtn.setEmoji(emojis.dot || emojis.info);
+    if (emojis.catServer || emojis.info) serverBtn.setEmoji(emojis.catServer || emojis.info);
 
     const cancelBtn = new ButtonBuilder()
         .setCustomId(`afk:cancel:${token}`)
@@ -107,8 +107,8 @@ async function handleAfkMessage(message, { isAfkCommand = false } = {}) {
             const c = new ContainerBuilder().setAccentColor(config.bot.color);
             const thumb = safeUrl(message.author.displayAvatarURL?.({ size: 256 }));
             const welcomeText = `### ${withEmoji(emojis.check, 'Welcome back!')}\n`
-                + `${withEmoji(emojis.duration, `**Away for:** ${duration} (${formatTimestamp(ownAfk.since, 'R')} · ${scopeLabel})`)}\n`
-                + `${withEmoji(emojis.dot, `**Reason:** ${escapeMarkdown(truncate(ownAfk.reason || DEFAULT_REASON, 250))}`)}`;
+                + `${withEmoji(emojis.timer || emojis.duration, `**Away for:** ${duration} (${formatTimestamp(ownAfk.since, 'R')} · ${scopeLabel})`)}\n`
+                + `**Reason:** ${escapeMarkdown(truncate(ownAfk.reason || DEFAULT_REASON, 250))}`;
 
             if (thumb) {
                 c.addSectionComponents(new SectionBuilder()
@@ -125,7 +125,7 @@ async function handleAfkMessage(message, { isAfkCommand = false } = {}) {
                     .setCustomId(`afk:missed:${snapKey}`)
                     .setLabel(`Missed Pings (${totalMissed})`)
                     .setStyle(ButtonStyle.Secondary);
-                if (emojis.info) missedBtn.setEmoji(emojis.info);
+                if (emojis.bump || emojis.info) missedBtn.setEmoji(emojis.bump || emojis.info);
                 c.addActionRowComponents(new ActionRowBuilder().addComponents(missedBtn));
             }
 

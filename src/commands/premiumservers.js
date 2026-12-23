@@ -24,7 +24,7 @@ async function runPremiumServers(source) {
                 return `\`${n}.\` ${guildLabel(source.client, entry.guildId)} — ${formatExpiry(entry.expiresAt)} (${by})`;
             });
             const c = views.container();
-            c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.vip, `Premium Servers [${total}]`)}`));
+            c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.premiumServer, `Premium Servers [${total}]`)}`));
             c.addSeparatorComponents(views.separator());
             c.addTextDisplayComponents(views.text(lines.join('\n')));
             c.addTextDisplayComponents(views.text(`-# Page ${page + 1}/${totalPages}`));

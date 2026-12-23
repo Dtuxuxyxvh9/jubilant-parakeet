@@ -25,17 +25,17 @@ async function runBotInfo(source, { client }) {
     const c = views.container();
     views.headline(
         c,
-        `### ${views.withEmoji(emojis.developer, `${client.user?.username || 'Auralis'} — Bot Information`)}\n`
-        + `${views.withEmoji(emojis.owner, `**Developer / Owner:** ${owners}`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Commands:** \`${client.commands.size}\` · **Node.js:** \`${process.version}\` · **discord.js:** \`v${djsVersion}\``)}`,
+        `### ${views.withEmoji(emojis.verified, `${client.user?.username || 'Auralis'} — Bot Information`)}\n`
+        + `${views.withEmoji(emojis.claim, `**Developer / Owner:** ${owners}`)}\n`
+        + `${views.withEmoji(emojis.helpCommands, `**Commands:** \`${client.commands.size}\``)} · **Node.js:** \`${process.version}\` · **discord.js:** \`v${djsVersion}\``,
         client.user?.displayAvatarURL?.({ size: 256 }),
     );
     c.addSeparatorComponents(views.separator());
     c.addTextDisplayComponents(views.text(
-        `${views.withEmoji(emojis.streaming, `**Servers:** \`${client.guilds.cache.size}\` · **Cached Users:** \`${client.users.cache.size}\``)}\n`
-        + `${views.withEmoji(emojis.duration, `**Uptime:** \`${formatRelativeDuration(client.uptime || 0)}\` · **WS Ping:** \`${ping}ms\``)}\n`
-        + `${views.withEmoji(emojis.check, `**Lavalink Nodes:** \`${readyNodes}/${nodes.length}\` connected`)}\n`
-        + `${views.withEmoji(emojis.info, `**Default Prefix:** \`${config.bot.prefix}\` (supports slash & no-prefix access)`)}`,
+        `${views.withEmoji(emojis.statsMembership, `**Servers:** \`${client.guilds.cache.size}\` · **Cached Users:** \`${client.users.cache.size}\``)}\n`
+        + `${views.withEmoji(emojis.statsActivity, `**Uptime:** \`${formatRelativeDuration(client.uptime || 0)}\` · **WS Ping:** \`${ping}ms\``)}\n`
+        + `${views.withEmoji(emojis.catMusic, `**Lavalink Nodes:** \`${readyNodes}/${nodes.length}\` connected`)}\n`
+        + `${views.withEmoji(emojis.helpPrefix, `**Default Prefix:** \`${config.bot.prefix}\` (slash & no-prefix supported)`)}`,
     ));
 
     const linkButtons = [

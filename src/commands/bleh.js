@@ -9,7 +9,7 @@ module.exports = createReactionCommand({
     name: 'bleh',
     aliases: ['blep', 'tongue'],
     title: 'Bleh',
-    emoji: emojis.dance,
+    emoji: emojis.hide,
     description: 'Stick your tongue out playfully',
     sources: [src('nekos.best', 'smug'), src('nekos.best', 'wink'), src('otakugifs', 'laugh')],
     messages: {

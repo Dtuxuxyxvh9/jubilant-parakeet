@@ -28,18 +28,18 @@ function runVcInfo(source, args = []) {
 
     const c = views.container();
     c.addTextDisplayComponents(views.text(
-        `### ${views.withEmoji(emojis.volup, escapeMarkdown(truncate(vc.name, 80)))}\n`
-        + `${views.withEmoji(emojis.dot, `**Channel:** <#${vc.id}> · **ID:** \`${vc.id}\``)}\n`
-        + `${views.withEmoji(emojis.dot, `**Type:** \`${vc.type === ChannelType.GuildStageVoice ? 'Stage' : 'Voice'}\` · **Bitrate:** \`${Math.round(vc.bitrate / 1000)} kbps\``)}\n`
-        + `${views.withEmoji(emojis.dot, `**Members:** \`${limit}\` (\`${humans}\` humans · \`${bots}\` bots)`)}`
-        + `${vc.rtcRegion ? `\n${views.withEmoji(emojis.dot, `**Region:** \`${vc.rtcRegion}\``)}` : ''}`
-        + `\n${views.withEmoji(emojis.duration, `**Created:** ${formatTimestamp(vc.createdTimestamp, 'R')}`)}`,
+        `### ${views.withEmoji(emojis.catVoice, escapeMarkdown(truncate(vc.name, 80)))}\n`
+        + `**Channel:** <#${vc.id}> · **ID:** \`${vc.id}\`\n`
+        + `${views.withEmoji(emojis.volup, `**Type:** \`${vc.type === ChannelType.GuildStageVoice ? 'Stage' : 'Voice'}\` · **Bitrate:** \`${Math.round(vc.bitrate / 1000)} kbps\``)}\n`
+        + `${views.withEmoji(emojis.statsMembership, `**Members:** \`${limit}\` (\`${humans}\` humans · \`${bots}\` bots)`)}`
+        + `${vc.rtcRegion ? `\n> **Region:** \`${vc.rtcRegion}\`` : ''}`
+        + `\n${views.withEmoji(emojis.birthday, `**Created:** ${formatTimestamp(vc.createdTimestamp, 'R')}`)}`,
     ));
 
     if (botInThisVc && player.queue?.current) {
         c.addSeparatorComponents(views.separator());
         c.addTextDisplayComponents(views.text(
-            `${views.withEmoji(emojis.play, `**Now Playing:** ${escapeMarkdown(truncate(player.queue.current.title, 70))}`)}`,
+            `${views.withEmoji(emojis.playing, `**Now Playing:** ${escapeMarkdown(truncate(player.queue.current.title, 70))}`)}`,
         ));
     }
 
@@ -51,10 +51,10 @@ function runVcInfo(source, args = []) {
                 m.voice?.serverDeaf || m.voice?.selfDeaf ? 'Deaf' : null,
                 m.voice?.streaming ? 'Live' : null,
             ].filter(Boolean);
-            return `${views.withEmoji(emojis.dot, `<@${m.id}>`)}${flags.length ? ` (${flags.join(', ')})` : ''}`;
+            return `> <@${m.id}>${flags.length ? ` (${flags.join(', ')})` : ''}`;
         });
         const extra = members.length > 15 ? `\n-# +${members.length - 15} more members` : '';
-        c.addTextDisplayComponents(views.text(`**Connected Members**\n${list.join('\n')}${extra}`));
+        c.addTextDisplayComponents(views.text(`**${views.withEmoji(emojis.statsMembership, 'Connected Members')}**\n${list.join('\n')}${extra}`));
     }
 
     return respond(source, { components: [c], flags: views.V2, allowedMentions: { parse: [] } });

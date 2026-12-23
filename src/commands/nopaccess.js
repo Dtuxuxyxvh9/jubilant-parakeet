@@ -36,7 +36,7 @@ async function handleRemove(source, target) {
     if (!target) return say(source, 'Provide a valid user (or `remove all` to clear everyone).', { emoji: emojis.warn });
     const removed = await stores.deleteNoPrefix(target.id);
     return removed
-        ? say(source, `Removed <@${target.id}> from global No-Prefix Access.`, { emoji: emojis.check })
+        ? say(source, `Removed <@${target.id}> from global No-Prefix Access.`, { emoji: emojis.remove || emojis.check })
         : say(source, `<@${target.id}> does not have active No-Prefix Access.`, { emoji: emojis.info });
 }
 
@@ -68,7 +68,7 @@ async function handleList(source) {
                 return `\`${n}.\` <@${entry.userId}> (\`${entry.userId}\`) · ${formatExpiry(entry.expiresAt)}`;
             });
             const c = views.container();
-            c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.owner, `No-Prefix Users [${total}]`)}`));
+            c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.helpPrefix || emojis.owner, `No-Prefix Users [${total}]`)}`));
             c.addSeparatorComponents(views.separator());
             c.addTextDisplayComponents(views.text(lines.join('\n')));
             c.addTextDisplayComponents(views.text(`-# Page ${page + 1}/${totalPages}`));

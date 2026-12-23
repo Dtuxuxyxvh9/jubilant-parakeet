@@ -58,10 +58,11 @@ async function renderImageCommand(source, ctx, args = [], forcedEffect = null, h
     const title = headerTitle || `${effect.charAt(0).toUpperCase() + effect.slice(1)} — ${escapeMarkdown(truncate(user?.displayName || user?.username || 'Image', 50))}`;
     const actor = actorOf(source);
 
+    const titleEmoji = effect === 'jail' ? emojis.lock : (effect === 'wanted' ? emojis.catMod : emojis.catImage);
     const c = views.container();
-    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.dance, title)}`));
+    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(titleEmoji, title)}`));
     c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${filename}`)));
-    c.addTextDisplayComponents(views.text(`-# ${views.withEmoji(emojis.dot, `Requested by ${escapeMarkdown(actor.displayName || actor.username)}`)}`));
+    c.addTextDisplayComponents(views.text(`-# Requested by ${escapeMarkdown(actor.displayName || actor.username)}`));
 
     return respond(source, { files: [attachment], components: [c], flags: views.V2, allowedMentions: { parse: [] } });
 }

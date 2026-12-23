@@ -37,14 +37,14 @@ async function runRedeem(source, args = []) {
         return say(
             source,
             `Code redeemed! Activated **Server Premium** for ${guildLabel(source.client, res.record.guildId)} (${formatExpiry(res.record.expiresAt)}).`,
-            { emoji: emojis.check },
+            { emoji: emojis.verified || emojis.check },
         );
     }
 
     return say(
         source,
         `Code redeemed! Activated **User Premium** (${res.record.serverQuota} server slot${res.record.serverQuota > 1 ? 's' : ''}) — ${formatExpiry(res.record.expiresAt)}. Use \`claim\` inside a server to boost it!`,
-        { emoji: emojis.check },
+        { emoji: emojis.verified || emojis.check },
     );
 }
 

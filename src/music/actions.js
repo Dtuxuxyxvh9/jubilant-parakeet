@@ -94,7 +94,7 @@ function setLoop(player, t, mode) {
 function toggleAutoplay(player, t) {
     const enabled = !Boolean(player.data.get('autoplay'));
     player.data.set('autoplay', enabled);
-    return result(true, enabled ? t('buttons.autoplay_on') : t('buttons.autoplay_off'), emojis.streaming);
+    return result(true, enabled ? t('buttons.autoplay_on') : t('buttons.autoplay_off'), emojis.playing || emojis.streaming);
 }
 
 async function setVolume(player, t, value) {
@@ -112,7 +112,7 @@ async function setFilter(player, t, name) {
             await player.shoukaku.clearFilters();
             player.data.set('filter', null);
         }
-        return result(true, t('ui.filter', { filter: t('ui.filter_none') }), emojis.check);
+        return result(true, t('ui.filter', { filter: t('ui.filter_none') }), emojis.settings || emojis.check);
     }
     const payload = LAVALINK_FILTERS[name];
     if (!payload) return result(false, t('errors.unknown'), emojis.cross);
@@ -120,7 +120,7 @@ async function setFilter(player, t, name) {
         await player.shoukaku.setFilters(payload);
         player.data.set('filter', name);
     }
-    return result(true, t('ui.filter', { filter: views.FILTER_LABELS[name] }), emojis.check);
+    return result(true, t('ui.filter', { filter: views.FILTER_LABELS[name] }), emojis.settings || emojis.check);
 }
 
 async function seek(player, t, seconds) {
@@ -163,7 +163,7 @@ function clear(player, t) {
     const count = player.queue.length;
     if (count < 1) return result(false, t('buttonhandler.no_songs_in_queue'), emojis.info);
     player.queue.clear();
-    return result(true, t('buttonhandler.songs_cleared', { count }), emojis.check);
+    return result(true, t('buttonhandler.songs_cleared', { count }), emojis.del || emojis.check);
 }
 
 async function safely(action, t) {

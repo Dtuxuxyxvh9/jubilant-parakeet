@@ -27,21 +27,21 @@ function runChannelInfo(source, args = []) {
     if (!channel) return say(source, 'Could not find that channel.', { emoji: emojis.warn });
 
     const lines = [
-        `${views.withEmoji(emojis.dot, `**Mention:** <#${channel.id}> · **ID:** \`${channel.id}\``)}`,
-        `${views.withEmoji(emojis.dot, `**Type:** \`${TYPE_NAMES[channel.type] || 'Channel'}\` · **Category:** ${channel.parent ? escapeMarkdown(channel.parent.name) : 'None'}`)}`,
-        `${views.withEmoji(emojis.dot, `**Position:** \`${channel.rawPosition ?? channel.position ?? 0}\` · **NSFW:** \`${channel.nsfw ? 'Yes' : 'No'}\``)}`,
+        `**Mention:** <#${channel.id}> · **ID:** \`${channel.id}\``,
+        `**Type:** \`${TYPE_NAMES[channel.type] || 'Channel'}\` · **Category:** ${channel.parent ? escapeMarkdown(channel.parent.name) : 'None'}`,
+        `**Position:** \`${channel.rawPosition ?? channel.position ?? 0}\` · **NSFW:** \`${channel.nsfw ? 'Yes' : 'No'}\``,
     ];
 
     if (typeof channel.rateLimitPerUser === 'number') {
-        lines.push(`${views.withEmoji(emojis.dot, `**Slowmode:** \`${channel.rateLimitPerUser ? `${channel.rateLimitPerUser}s` : 'Off'}\``)}`);
+        lines.push(`${views.withEmoji(emojis.statsMessages, `**Slowmode:** \`${channel.rateLimitPerUser ? `${channel.rateLimitPerUser}s` : 'Off'}\``)}`);
     }
     if (typeof channel.bitrate === 'number') {
-        lines.push(`${views.withEmoji(emojis.volup, `**Bitrate:** \`${Math.round(channel.bitrate / 1000)} kbps\` · **User Limit:** \`${channel.userLimit || 'Unlimited'}\``)}`);
+        lines.push(`${views.withEmoji(emojis.catVoice, `**Bitrate:** \`${Math.round(channel.bitrate / 1000)} kbps\` · **User Limit:** \`${channel.userLimit || 'Unlimited'}\``)}`);
     }
-    lines.push(`${views.withEmoji(emojis.duration, `**Created:** ${formatTimestamp(channel.createdTimestamp, 'R')}`)}`);
+    lines.push(`${views.withEmoji(emojis.birthday, `**Created:** ${formatTimestamp(channel.createdTimestamp, 'R')}`)}`);
 
     const c = views.container();
-    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.hastag, escapeMarkdown(truncate(channel.name, 80)))}`));
+    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.catServer, escapeMarkdown(truncate(channel.name, 80)))}`));
     c.addSeparatorComponents(views.separator());
     c.addTextDisplayComponents(views.text(lines.join('\n')));
 

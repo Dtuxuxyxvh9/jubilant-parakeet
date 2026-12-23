@@ -20,7 +20,7 @@ function sendRestrictionList(source, rules) {
     });
     const extra = entries.length > 20 ? `\n-# Showing first 20 of ${entries.length} restricted commands` : '';
     const c = views.container()
-        .addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.admin, `Channel-Restricted Commands [${entries.length}]`)}`))
+        .addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.lock, `Channel-Restricted Commands [${entries.length}]`)}`))
         .addSeparatorComponents(views.separator())
         .addTextDisplayComponents(views.text(lines.join('\n') + extra));
     return respond(source, { components: [c], flags: views.V2, allowedMentions: { parse: [] } });
@@ -117,7 +117,7 @@ async function runRestrict(source, ctx, args = []) {
             added
                 ? `Restricted \`/${cmdName}\` to ${listText}.`
                 : `\`/${cmdName}\` is already restricted to <#${targetChannel.id}> (allowed: ${listText}).`,
-            { emoji: emojis.check },
+            { emoji: emojis.lock || emojis.check },
         );
     }
 
@@ -142,7 +142,7 @@ async function runRestrict(source, ctx, args = []) {
             channels.length
                 ? `Removed <#${targetId}> from \`/${cmdName}\`. Still restricted to: ${channels.map((id) => `<#${id}>`).join(', ')}.`
                 : `Removed all channel restrictions from \`/${cmdName}\`. It now works in all channels.`,
-            { emoji: emojis.check },
+            { emoji: emojis.unlock || emojis.check },
         );
     }
 

@@ -18,7 +18,7 @@ async function runAvatar(source, args = []) {
 
     const c = views.container();
     c.addTextDisplayComponents(views.text(
-        `### ${views.withEmoji(emojis.info, `${escapeMarkdown(truncate(user.tag || user.username, 60))} — Avatar`)}`
+        `### ${views.withEmoji(emojis.catImage, `${escapeMarkdown(truncate(user.tag || user.username, 60))} — Avatar`)}`
         + (serverUrl ? `\n-# Showing server avatar (global link included below)` : ''),
     ));
     c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(primary)));

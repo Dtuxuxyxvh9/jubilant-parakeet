@@ -196,13 +196,13 @@ async function runBotProfile(source, args = []) {
     const suffix = `${actor.id}_${Date.now()}`;
     const c = views.container();
     c.addTextDisplayComponents(views.text(
-        `### ${views.withEmoji(emojis.developer, 'Bot Profile Customization')}\n`
-        + `${views.withEmoji(emojis.dot, 'Customize this bot\'s **Server Nickname, Avatar, Banner, and Bio** inside this server.')}\n`
-        + `-# Bot Owners can also run \`/botprofile global\` for global avatar, banner, and status.`,
+        `### ${views.withEmoji(emojis.premiumBranding || emojis.developer, 'Bot Profile Customization')}\n`
+        + 'Customize this bot\'s **Server Nickname, Avatar, Banner, and Bio** inside this server.\n'
+        + '-# Bot Owners can also run `/botprofile global` for global avatar, banner, and status.',
     ));
     c.addActionRowComponents(views.row(
-        views.button(`bp_open_${suffix}`, 'Customize Server Profile', ButtonStyle.Primary, emojis.developer),
-        views.button(`bp_reset_${suffix}`, 'Reset to Default', ButtonStyle.Danger, emojis.cross),
+        views.button(`bp_open_${suffix}`, 'Customize Server Profile', ButtonStyle.Primary, emojis.edit || emojis.developer),
+        views.button(`bp_reset_${suffix}`, 'Reset to Default', ButtonStyle.Danger, emojis.del || emojis.cross),
     ));
 
     const msg = isInteraction(source)

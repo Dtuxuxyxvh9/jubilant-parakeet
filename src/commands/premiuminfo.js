@@ -21,23 +21,23 @@ async function runPremiumInfo(source, args = []) {
     const guildPrem = stores.getGuildPremium(source.guild?.id);
 
     const c = views.container();
-    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.vip, 'Premium Perks & Details')}`));
+    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.premium, 'Premium Perks & Details')}`));
     c.addSeparatorComponents(views.separator());
     c.addTextDisplayComponents(views.text(
-        `**${views.withEmoji(emojis.wickarrow, 'What Premium Unlocks')}**\n`
-        + `${views.withEmoji(emojis.dot, '**Server Bot Profile (`botprofile`):** Customize bot avatar, banner, bio & nickname per server')}\n`
-        + `${views.withEmoji(emojis.dot, '**Server Claim Quota (`claim`):** Apply your User Premium onto your favorite servers')}\n`
-        + `${views.withEmoji(emojis.dot, '**Redeemable Keys (`redeem`):** Activate codes for yourself or a server')}`,
+        `**${views.withEmoji(emojis.verified, 'What Premium Unlocks')}**\n`
+        + `${views.withEmoji(emojis.premiumBranding, '**Server Bot Profile (`botprofile`):** Customize bot avatar, banner, bio & nickname per server')}\n`
+        + `${views.withEmoji(emojis.claim, '**Server Claim Quota (`claim`):** Apply your User Premium onto your favorite servers')}\n`
+        + `${views.withEmoji(emojis.add, '**Redeemable Keys (`redeem`):** Activate codes for yourself or a server')}`,
     ));
     c.addSeparatorComponents(views.separator());
 
     if (userPrem) {
         const claimed = (userPrem.claimedGuilds || []).map((gid) => guildLabel(source.client, gid)).join(', ') || 'None';
         c.addTextDisplayComponents(views.text(
-            `**${views.withEmoji(emojis.owner, `User Plan (<@${target.id}>)`)}**\n`
-            + `${views.withEmoji(emojis.dot, `**Expires:** ${formatExpiry(userPrem.expiresAt)}`)}\n`
-            + `${views.withEmoji(emojis.dot, `**Server Slots:** \`${userPrem.claimedGuilds?.length || 0}/${userPrem.serverQuota || 1}\``)}\n`
-            + `${views.withEmoji(emojis.dot, `**Claimed Servers:** ${claimed}`)}`,
+            `**${views.withEmoji(emojis.premiumUser, `User Plan (<@${target.id}>)`)}**\n`
+            + `${views.withEmoji(emojis.timer, `**Expires:** ${formatExpiry(userPrem.expiresAt)}`)}\n`
+            + `${views.withEmoji(emojis.counter, `**Server Slots:** \`${userPrem.claimedGuilds?.length || 0}/${userPrem.serverQuota || 1}\``)}\n`
+            + `> **Claimed Servers:** ${claimed}`,
         ));
     } else {
         c.addTextDisplayComponents(views.text(views.withEmoji(emojis.info, `<@${target.id}> does not have active User Premium.`)));
@@ -46,9 +46,9 @@ async function runPremiumInfo(source, args = []) {
     if (guildPrem) {
         c.addSeparatorComponents(views.separator());
         c.addTextDisplayComponents(views.text(
-            `**${views.withEmoji(emojis.check, `This Server (${source.guild.name})`)}**\n`
-            + `${views.withEmoji(emojis.dot, `**Expires:** ${formatExpiry(guildPrem.expiresAt)}`)}\n`
-            + `${views.withEmoji(emojis.dot, guildPrem.claimedBy ? `**Claimed By:** <@${guildPrem.claimedBy}>` : `**Granted By:** ${guildPrem.addedBy ? `<@${guildPrem.addedBy}>` : 'Bot Owner'}`)}`,
+            `**${views.withEmoji(emojis.premiumServer, `This Server (${source.guild.name})`)}**\n`
+            + `${views.withEmoji(emojis.timer, `**Expires:** ${formatExpiry(guildPrem.expiresAt)}`)}\n`
+            + `> ${guildPrem.claimedBy ? `**Claimed By:** <@${guildPrem.claimedBy}>` : `**Granted By:** ${guildPrem.addedBy ? `<@${guildPrem.addedBy}>` : 'Bot Owner'}`}`,
         ));
     }
 

@@ -29,7 +29,7 @@ async function likeCurrent(source, { t, manager }) {
     });
     await stores.setLiked(user.id, songs);
 
-    return say(source, `Added ${link(track.title, track.uri, 70)} to your liked songs.`, { emoji: emojis.like });
+    return say(source, `Added ${link(track.title, track.uri, 70)} to your liked songs.`, { emoji: emojis.add });
 }
 
 module.exports = {

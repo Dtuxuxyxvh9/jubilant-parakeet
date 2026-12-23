@@ -30,16 +30,15 @@ function runRoleInfo(source, args = []) {
 
     const c = views.container(accent);
     c.addTextDisplayComponents(views.text(
-        `### ${views.withEmoji(emojis.admin, escapeMarkdown(truncate(role.name, 80)))}\n`
-        + `${views.withEmoji(emojis.dot, `**Mention:** <@&${role.id}> · **ID:** \`${role.id}\``)}`,
+        `### ${views.withEmoji(emojis.catMod, escapeMarkdown(truncate(role.name, 80)))}\n`
+        + `**Mention:** <@&${role.id}> · **ID:** \`${role.id}\``,
     ));
     c.addSeparatorComponents(views.separator());
     c.addTextDisplayComponents(views.text(
-        `${views.withEmoji(emojis.dot, `**Color:** \`${colorHex}\` · **Position:** \`${role.position}\``)}\n`
-        + `${views.withEmoji(emojis.dot, `**Members:** \`${role.members?.size || 0}\` · **Hoisted:** \`${role.hoist ? 'Yes' : 'No'}\` · **Mentionable:** \`${role.mentionable ? 'Yes' : 'No'}\``)}\n`
-        + `${views.withEmoji(emojis.dot, `**Managed / Bot Role:** \`${role.managed ? 'Yes' : 'No'}\``)}\n`
-        + `${views.withEmoji(emojis.duration, `**Created:** ${formatTimestamp(role.createdTimestamp, 'R')}`)}`
-        + (perms.length ? `\n${views.withEmoji(emojis.wickarrow, `**Key Perms:** ${perms.join(', ')}`)}` : ''),
+        `${views.withEmoji(emojis.statsMembership, `**Members:** \`${role.members?.size || 0}\` · **Color:** \`${colorHex}\` · **Position:** \`${role.position}\``)}\n`
+        + `> **Hoisted:** \`${role.hoist ? 'Yes' : 'No'}\` · **Mentionable:** \`${role.mentionable ? 'Yes' : 'No'}\` · **Managed:** \`${role.managed ? 'Yes' : 'No'}\`\n`
+        + `${views.withEmoji(emojis.birthday, `**Created:** ${formatTimestamp(role.createdTimestamp, 'R')}`)}`
+        + (perms.length ? `\n${views.withEmoji(emojis.catSecurity, `**Key Perms:** ${perms.join(', ')}`)}` : ''),
     ));
 
     return respond(source, { components: [c], flags: views.V2, allowedMentions: { parse: [] } });

@@ -45,7 +45,7 @@ async function runBlacklist(source, args = [], { prefix } = {}) {
         if (!targetUser) return say(source, 'Provide a valid user.', { emoji: emojis.warn });
         if (isOwner(targetUser.id, source.client)) return say(source, 'You cannot blacklist a Bot Owner.', { emoji: emojis.cross });
         await stores.addBlacklist(targetUser.id, { reason, addedBy: actor.id });
-        return say(source, `Blacklisted <@${targetUser.id}>. Reason: **${escapeMarkdown(truncate(reason, 120))}**`, { emoji: emojis.check });
+        return say(source, `Blacklisted <@${targetUser.id}>. Reason: **${escapeMarkdown(truncate(reason, 120))}**`, { emoji: emojis.catSecurity || emojis.check });
     }
 
     if (['remove', 'r', 'del'].includes(sub)) {
@@ -75,7 +75,7 @@ async function runBlacklist(source, args = [], { prefix } = {}) {
             renderPage: (slice, page, totalPages, total) => {
                 const lines = slice.map((e, i) => `\`${page * 8 + i + 1}.\` <@${e.userId}> (\`${e.userId}\`) — ${escapeMarkdown(truncate(e.reason, 60))}`);
                 const c = views.container();
-                c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.admin, `Blacklisted Users [${total}]`)}`));
+                c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.catSecurity, `Blacklisted Users [${total}]`)}`));
                 c.addSeparatorComponents(views.separator());
                 c.addTextDisplayComponents(views.text(lines.join('\n')));
                 c.addTextDisplayComponents(views.text(`-# Page ${page + 1}/${totalPages}`));

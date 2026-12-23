@@ -24,11 +24,11 @@ async function runJoinedAt(source, args = []) {
     const c = views.container();
     views.headline(
         c,
-        `### ${views.withEmoji(emojis.duration, escapeMarkdown(truncate(member.user.tag || member.user.username, 80)))}\n`
-        + `${views.withEmoji(emojis.dot, `**Joined Server:** ${joinedMs ? `${formatTimestamp(joinedMs, 'F')} (${formatTimestamp(joinedMs, 'R')})` : 'Unknown'}`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Time in Server:** ${joinedMs ? `\`${formatRelativeDuration(Date.now() - joinedMs)}\`` : 'Unknown'}`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Join Position:** \`${positionText}\``)}\n`
-        + `${views.withEmoji(emojis.dot, `**Account Created:** ${formatTimestamp(member.user.createdTimestamp, 'R')}`)}`,
+        `### ${views.withEmoji(emojis.birthday, escapeMarkdown(truncate(member.user.tag || member.user.username, 80)))}\n`
+        + `**Joined Server:** ${joinedMs ? `${formatTimestamp(joinedMs, 'F')} (${formatTimestamp(joinedMs, 'R')})` : 'Unknown'}\n`
+        + `${views.withEmoji(emojis.timer, `**Time in Server:** ${joinedMs ? `\`${formatRelativeDuration(Date.now() - joinedMs)}\`` : 'Unknown'}`)}\n`
+        + `${views.withEmoji(emojis.counter, `**Join Position:** \`${positionText}\``)}\n`
+        + `-# Account Created ${formatTimestamp(member.user.createdTimestamp, 'R')}`,
         safeUrl(member.displayAvatarURL?.({ size: 256 })),
     );
 

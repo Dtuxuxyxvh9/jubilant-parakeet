@@ -47,7 +47,7 @@ async function playLikedSongs(source, ctx) {
 
     if (!added) return say(source, t('musicplayer.no_results_found'), { emoji: emojis.cross });
     manager.changed(player);
-    return say(source, `Queued **${added}** liked song(s).`, { emoji: emojis.like });
+    return say(source, `Queued **${added}** liked song(s).`, { emoji: emojis.play });
 }
 
 module.exports = {

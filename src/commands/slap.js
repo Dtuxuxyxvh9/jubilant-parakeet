@@ -9,7 +9,7 @@ module.exports = createReactionCommand({
     name: 'slap',
     aliases: ['smack'],
     title: 'Slap',
-    emoji: emojis.warn,
+    emoji: emojis.catFun,
     description: 'Playfully slap someone',
     sources: [src('nekos.best', 'slap'), src('otakugifs', 'slap')],
     messages: {

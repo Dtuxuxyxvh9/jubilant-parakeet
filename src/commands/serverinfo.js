@@ -34,20 +34,20 @@ async function runServerInfo(source) {
     const c = views.container();
     views.headline(
         c,
-        `### ${views.withEmoji(emojis.info, escapeMarkdown(truncate(guild.name, 80)))}\n`
-        + `${views.withEmoji(emojis.owner, `**Owner:** ${owner ? `<@${owner.id}>` : `<@${guild.ownerId}>`}`)}\n`
-        + `${views.withEmoji(emojis.dot, `**ID:** \`${guild.id}\` · **Created:** ${formatTimestamp(guild.createdTimestamp, 'R')}`)}`,
+        `### ${views.withEmoji(emojis.catServer, escapeMarkdown(truncate(guild.name, 80)))}\n`
+        + `${views.withEmoji(emojis.claim, `**Owner:** ${owner ? `<@${owner.id}>` : `<@${guild.ownerId}>`}`)}\n`
+        + `${views.withEmoji(emojis.birthday, `**ID:** \`${guild.id}\` · **Created:** ${formatTimestamp(guild.createdTimestamp, 'R')}`)}`,
         safeUrl(guild.iconURL?.({ size: 512 })),
     );
     c.addSeparatorComponents(views.separator());
     c.addTextDisplayComponents(views.text(
-        `**${views.withEmoji(emojis.wickarrow, 'Overview')}**\n`
-        + `${views.withEmoji(emojis.dot, `**Members:** \`${totalMembers}\` (\`${humans}\` humans · \`${bots}\` bots)`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Channels:** \`${textCount}\` text · \`${voiceCount}\` voice · \`${catCount}\` categories`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Roles:** \`${guild.roles?.cache?.size || 0}\` · **Emojis:** \`${guild.emojis?.cache?.size || 0}\` · **Stickers:** \`${guild.stickers?.cache?.size || 0}\``)}\n`
-        + `${views.withEmoji(emojis.vip, `**Boosts:** \`${guild.premiumSubscriptionCount || 0}\` (Level \`${guild.premiumTier || 0}\`)`)}\n`
-        + `${views.withEmoji(emojis.admin, `**Verification:** \`${VERIFICATION_LABELS[guild.verificationLevel] || 'Unknown'}\``)}`
-        + (guild.vanityURLCode ? `\n${views.withEmoji(emojis.streaming, `**Vanity URL:** discord.gg/${guild.vanityURLCode}`)}` : ''),
+        `**${views.withEmoji(emojis.statsOverview, 'Server Overview')}**\n`
+        + `${views.withEmoji(emojis.statsMembership, `**Members:** \`${totalMembers}\` (\`${humans}\` humans · \`${bots}\` bots)`)}\n`
+        + `> **Channels:** \`${textCount}\` text · \`${voiceCount}\` voice · \`${catCount}\` categories\n`
+        + `> **Roles:** \`${guild.roles?.cache?.size || 0}\` · **Emojis:** \`${guild.emojis?.cache?.size || 0}\` · **Stickers:** \`${guild.stickers?.cache?.size || 0}\`\n`
+        + `${views.withEmoji(emojis.premium, `**Boosts:** \`${guild.premiumSubscriptionCount || 0}\` (Level \`${guild.premiumTier || 0}\`)`)}\n`
+        + `${views.withEmoji(emojis.catSecurity, `**Verification:** \`${VERIFICATION_LABELS[guild.verificationLevel] || 'Unknown'}\``)}`
+        + (guild.vanityURLCode ? `\n${views.withEmoji(emojis.catSocials, `**Vanity URL:** discord.gg/${guild.vanityURLCode}`)}` : ''),
     ));
 
     return respond(source, { components: [c], flags: views.V2, allowedMentions: { parse: [] } });

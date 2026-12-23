@@ -32,7 +32,7 @@ function makeButton(customId, label, style, emoji) {
 function buildStatusCard(user, rel) {
     const c = new ContainerBuilder().setAccentColor(config.bot.color);
     const thumb = safeUrl(user.displayAvatarURL?.({ size: 256 }));
-    const title = `### ${withEmoji(emojis.like, `${user.displayName || user.username}'s Family`)}`;
+    const title = `### ${withEmoji(emojis.statsMembership || emojis.like, `${user.displayName || user.username}'s Family`)}`;
     if (thumb) {
         c.addSectionComponents(new SectionBuilder()
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(title))
@@ -43,14 +43,14 @@ function buildStatusCard(user, rel) {
     c.addSeparatorComponents(new SeparatorBuilder());
 
     const spouseLine = rel.spouseId
-        ? `${withEmoji(emojis.like, `**Partner:** <@${rel.spouseId}>`)} (married ${formatTimestamp(rel.marriedAt, 'R')})`
-        : `${withEmoji(emojis.dot, '**Partner:** Single')}`;
+        ? `${withEmoji(emojis.add || emojis.like, `**Partner:** <@${rel.spouseId}>`)} (married ${formatTimestamp(rel.marriedAt, 'R')})`
+        : '**Partner:** Single';
     const parentLine = rel.parents.length
-        ? `${withEmoji(emojis.dot, `**Parents:** ${rel.parents.map((id) => `<@${id}>`).join(', ')}`)}`
-        : `${withEmoji(emojis.dot, '**Parents:** None')}`;
+        ? `${withEmoji(emojis.catGeneral || emojis.dot, `**Parents:** ${rel.parents.map((id) => `<@${id}>`).join(', ')}`)}`
+        : '**Parents:** None';
     const childrenLine = rel.children.length
-        ? `${withEmoji(emojis.dot, `**Adopted Children:** ${rel.children.map((id) => `<@${id}>`).join(', ')}`)}`
-        : `${withEmoji(emojis.dot, '**Adopted Children:** None')}`;
+        ? `${withEmoji(emojis.statsMembership || emojis.dot, `**Adopted Children:** ${rel.children.map((id) => `<@${id}>`).join(', ')}`)}`
+        : '**Adopted Children:** None';
 
     c.addTextDisplayComponents(new TextDisplayBuilder().setContent([spouseLine, parentLine, childrenLine].join('\n')));
 
@@ -68,7 +68,7 @@ function createProposal({ type, proposer, target }) {
     const isMarry = type === 'marry';
     const c = new ContainerBuilder().setAccentColor(config.bot.color)
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-            `### ${withEmoji(isMarry ? emojis.like : emojis.gwy, isMarry ? 'Marriage Proposal' : 'Adoption Request')}`,
+            `### ${withEmoji(isMarry ? (emojis.add || emojis.like) : (emojis.catGeneral || emojis.gwy), isMarry ? 'Marriage Proposal' : 'Adoption Request')}`,
         ))
         .addSeparatorComponents(new SeparatorBuilder())
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(
@@ -119,7 +119,7 @@ async function handleRelationshipInteraction(interaction) {
         }
         await stores.marryUsers(proposal.proposerId, proposal.targetId);
         c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-            `### ${withEmoji(emojis.like, 'Just Married!')}\n<@${proposal.proposerId}> and <@${proposal.targetId}> are now happily married!`,
+            `### ${withEmoji(emojis.verified || emojis.like, 'Just Married!')}\n<@${proposal.proposerId}> and <@${proposal.targetId}> are now happily married!`,
         ));
         return interaction.update({ components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { users: [proposal.proposerId, proposal.targetId] } });
     }

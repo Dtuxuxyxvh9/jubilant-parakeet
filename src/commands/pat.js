@@ -9,7 +9,7 @@ module.exports = createReactionCommand({
     name: 'pat',
     aliases: ['headpat'],
     title: 'Headpat',
-    emoji: emojis.like,
+    emoji: emojis.add,
     description: 'Give someone gentle headpats',
     sources: [src('nekos.best', 'pat'), src('otakugifs', 'pat')],
     messages: {

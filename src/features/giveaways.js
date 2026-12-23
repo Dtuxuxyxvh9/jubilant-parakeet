@@ -48,23 +48,22 @@ function buildGiveawayPayload(g) {
     c.addSeparatorComponents(new SeparatorBuilder());
 
     const lines = [
-        `${withEmoji(emojis.wickarrow, `**Prize:** ${prize}`)}`,
-        `${withEmoji(emojis.dot, `**Host:** <@${g.hostId}>`)}`,
-        `${withEmoji(emojis.dot, `**Winners:** \`${g.winnerCount}\``)}`,
-        `${withEmoji(emojis.dot, `**Entries:** \`${count}\``)}`,
+        `${withEmoji(emojis.catEconomy || emojis.gwy, `**Prize:** ${prize}`)}`,
+        `${withEmoji(emojis.statsMembership || emojis.dot, `**Host:** <@${g.hostId}>`)}`,
+        `${withEmoji(emojis.counter || emojis.dot, `**Winners:** \`${g.winnerCount}\` · **Entries:** \`${count}\``)}`,
     ];
 
     if (g.requiredRoleId) {
-        lines.push(`${withEmoji(emojis.admin, `**Required Role:** <@&${g.requiredRoleId}>`)}`);
+        lines.push(`${withEmoji(emojis.catSecurity || emojis.admin, `**Required Role:** <@&${g.requiredRoleId}>`)}`);
     }
 
     if (g.ended) {
         const winText = g.winners?.length ? g.winners.map((id) => `<@${id}>`).join(', ') : 'No valid entries.';
-        lines.push(`${withEmoji(emojis.vip, `**Winners:** ${winText}`)}`);
+        lines.push(`${withEmoji(emojis.claim || emojis.vip, `**Winners:** ${winText}`)}`);
     } else if (g.paused) {
         lines.push(`${withEmoji(emojis.pause, '**Status:** Paused by staff')}`);
     } else {
-        lines.push(`${withEmoji(emojis.duration, `**Ends:** ${formatTimestamp(g.endTime, 'R')} (${formatTimestamp(g.endTime, 'f')})`)}`);
+        lines.push(`${withEmoji(emojis.timer || emojis.duration, `**Ends:** ${formatTimestamp(g.endTime, 'R')} (${formatTimestamp(g.endTime, 'f')})`)}`);
     }
 
     c.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));

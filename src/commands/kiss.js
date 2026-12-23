@@ -9,7 +9,7 @@ module.exports = createReactionCommand({
     name: 'kiss',
     aliases: ['smooch'],
     title: 'Kiss',
-    emoji: emojis.like,
+    emoji: emojis.add,
     description: 'Send a sweet kiss to someone',
     sources: [src('nekos.best', 'kiss'), src('otakugifs', 'kiss')],
     messages: {

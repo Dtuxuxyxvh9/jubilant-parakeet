@@ -96,14 +96,14 @@ async function runBroadcast(source, args = []) {
 
     // Interactive composer when no message body provided
     const suffix = `${actor.id}_${Date.now()}`;
-    const plainBtn = views.button(`bcast_plain_${suffix}`, 'Plain Text', ButtonStyle.Primary, emojis.arrowright);
-    const embedBtn = views.button(`bcast_embed_${suffix}`, 'Embed', ButtonStyle.Secondary, emojis.info);
+    const plainBtn = views.button(`bcast_plain_${suffix}`, 'Plain Text', ButtonStyle.Primary, emojis.catSocials);
+    const embedBtn = views.button(`bcast_embed_${suffix}`, 'Embed', ButtonStyle.Secondary, emojis.log);
     const cancelBtn = views.button(`bcast_cancel_${suffix}`, 'Cancel', ButtonStyle.Danger, emojis.cross);
 
     const c = views.container();
     c.addTextDisplayComponents(views.text(
-        `### ${views.withEmoji(emojis.streaming, 'Broadcast Composer')}\n`
-        + `${views.withEmoji(emojis.dot, `Target Channel: <#${targetChannel.id}>`)}\n`
+        `### ${views.withEmoji(emojis.bump, 'Broadcast Composer')}\n`
+        + `Target Channel: <#${targetChannel.id}>\n`
         + 'Choose whether to compose a plain message or a rich embed.',
     ));
     c.addActionRowComponents(views.row(plainBtn, embedBtn, cancelBtn));

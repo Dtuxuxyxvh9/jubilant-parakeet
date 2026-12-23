@@ -27,11 +27,11 @@ async function runPremiumUser(source, args = []) {
     const c = views.container();
     views.headline(
         c,
-        `### ${views.withEmoji(emojis.vip, `Premium User — ${escapeMarkdown(truncate(target.tag || target.username, 60))}`)}\n`
-        + `${views.withEmoji(emojis.dot, `**User:** <@${target.id}> (\`${target.id}\`)`)}\n`
-        + `${views.withEmoji(emojis.duration, `**Expires:** ${formatExpiry(plan.expiresAt)}`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Server Quota:** \`${plan.claimedGuilds?.length || 0}/${plan.serverQuota || 1}\``)}\n`
-        + `${views.withEmoji(emojis.dot, `**Granted By:** ${plan.addedBy ? `<@${plan.addedBy}>` : 'Bot Owner'}`)}`,
+        `### ${views.withEmoji(emojis.premiumUser, `Premium User — ${escapeMarkdown(truncate(target.tag || target.username, 60))}`)}\n`
+        + `**User:** <@${target.id}> (\`${target.id}\`)\n`
+        + `${views.withEmoji(emojis.timer, `**Expires:** ${formatExpiry(plan.expiresAt)}`)}\n`
+        + `${views.withEmoji(emojis.counter, `**Server Quota:** \`${plan.claimedGuilds?.length || 0}/${plan.serverQuota || 1}\``)}\n`
+        + `${views.withEmoji(emojis.claim, `**Granted By:** ${plan.addedBy ? `<@${plan.addedBy}>` : 'Bot Owner'}`)}`,
         safeUrl(target.displayAvatarURL?.({ size: 256 })),
     );
     c.addSeparatorComponents(views.separator());

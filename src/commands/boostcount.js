@@ -19,9 +19,9 @@ function runBoostCount(source) {
     const c = views.container();
     views.headline(
         c,
-        `### ${views.withEmoji(emojis.vip, `${escapeMarkdown(truncate(guild.name, 70))} — Server Boosts`)}\n`
-        + `${views.withEmoji(emojis.gwy, `**Total Boosts:** \`${count}\` · **Tier:** \`Level ${tier}\``)}\n`
-        + `${views.withEmoji(emojis.dot, nextTarget ? `**Next Tier:** \`${Math.max(0, nextTarget - count)}\` more boost(s) for Level ${tier + 1}` : 'Maximum Boost Tier reached!')}`,
+        `### ${views.withEmoji(emojis.premium, `${escapeMarkdown(truncate(guild.name, 70))} — Server Boosts`)}\n`
+        + `${views.withEmoji(emojis.counter, `**Total Boosts:** \`${count}\` · **Tier:** \`Level ${tier}\``)}\n`
+        + `> ${nextTarget ? `**Next Tier:** \`${Math.max(0, nextTarget - count)}\` more boost(s) for Level ${tier + 1}` : 'Maximum Boost Tier reached!'}`,
         safeUrl(guild.iconURL?.({ size: 256 })),
     );
 
@@ -30,7 +30,7 @@ function runBoostCount(source) {
         const list = boosters.slice(0, 15).map((m, idx) =>
             `\`${idx + 1}.\` <@${m.id}> — since ${formatTimestamp(m.premiumSinceTimestamp, 'R')}`);
         const extra = boosters.length > 15 ? `\n-# +${boosters.length - 15} more boosters` : '';
-        c.addTextDisplayComponents(views.text(`**${views.withEmoji(emojis.wickarrow, `Active Boosters (${boosters.length})`)}**\n${list.join('\n')}${extra}`));
+        c.addTextDisplayComponents(views.text(`**${views.withEmoji(emojis.statsMembership, `Active Boosters (${boosters.length})`)}**\n${list.join('\n')}${extra}`));
     }
 
     return respond(source, { components: [c], flags: views.V2, allowedMentions: { parse: [] } });

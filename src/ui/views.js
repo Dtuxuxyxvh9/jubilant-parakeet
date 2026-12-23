@@ -151,10 +151,10 @@ function playerPanel(t, state) {
     const { song, paused, currentTime = 0, volume, repeatMode = 0, autoplay = false, filter = null, upcoming = [], upcomingDuration = 0 } = state;
     const c = container();
 
-    const status = withEmoji(paused ? emojis.pause : emojis.dance, paused ? t('commands.nowplaying.status_paused') : t('commands.nowplaying.title'));
+    const status = withEmoji(paused ? emojis.pause : emojis.playing, paused ? t('commands.nowplaying.status_paused') : t('commands.nowplaying.title'));
     const durationText = withEmoji(emojis.duration, song.isLive ? t('ui.live') : formatDuration(song.duration));
     const meta = [
-        song.uploader?.name ? withEmoji(emojis.dot, escapeMarkdown(truncate(song.uploader.name, 60))) : null,
+        song.uploader?.name ? escapeMarkdown(truncate(song.uploader.name, 60)) : null,
         durationText,
     ].filter(Boolean).join(' · ');
     headline(c, `-# ${status}\n### ${withEmoji(sourceEmoji(song), link(song.name, song.url, 90))}\n${meta}`, song.thumbnail);
@@ -165,19 +165,19 @@ function playerPanel(t, state) {
     }
 
     const details = [
-        withEmoji(emojis.arrowright, requesterLine(t, song)),
+        requesterLine(t, song),
         withEmoji(volume === 0 ? emojis.voldown : emojis.volup, t('commands.nowplaying.volume', { volume })),
         withEmoji(emojis.loop, loopLabel(t, repeatMode)),
-        withEmoji(emojis.streaming, autoplay ? t('buttons.autoplay_on') : t('buttons.autoplay_off')),
-        filter ? withEmoji(emojis.check, t('ui.filter', { filter: filterLabel(t, filter) })) : null,
+        withEmoji(emojis.playing, autoplay ? t('buttons.autoplay_on') : t('buttons.autoplay_off')),
+        filter ? withEmoji(emojis.settings, t('ui.filter', { filter: filterLabel(t, filter) })) : null,
     ].filter(Boolean);
     c.addTextDisplayComponents(text(`-# ${details.join(' · ')}`));
     if (song.fallbackFrom) c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.info, t('ui.fallback_soundcloud'))}`));
 
     const next = upcoming[0];
     const queueLine = next
-        ? `${withEmoji(emojis.wickarrow, `${t('commands.nowplaying.next_song')}: ${withEmoji(sourceEmoji(next), link(next.name, next.url, 70))}`)}\n-# ${withEmoji(emojis.dot, t('commands.nowplaying.footer_more_songs', { count: upcoming.length }))} · ${withEmoji(emojis.duration, formatDuration(upcomingDuration))}`
-        : `-# ${withEmoji(emojis.dot, t('commands.nowplaying.footer_no_songs'))}`;
+        ? `${withEmoji(emojis.arrowright, `${t('commands.nowplaying.next_song')}: ${withEmoji(sourceEmoji(next), link(next.name, next.url, 70))}`)}\n-# ${t('commands.nowplaying.footer_more_songs', { count: upcoming.length })} · ${withEmoji(emojis.duration, formatDuration(upcomingDuration))}`
+        : `-# ${withEmoji(emojis.info, t('commands.nowplaying.footer_no_songs'))}`;
     c.addTextDisplayComponents(text(queueLine));
 
     c.addSeparatorComponents(separator());
@@ -192,16 +192,16 @@ function playerPanel(t, state) {
         row(
             button(ID.shuffle, t('buttons.shuffle'), ButtonStyle.Secondary, emojis.shuffle).setDisabled(upcoming.length < 2),
             button(ID.loop, loopLabel(t, repeatMode), repeatMode ? ButtonStyle.Success : ButtonStyle.Secondary, emojis.loop),
-            button(ID.autoplay, autoplay ? t('buttons.autoplay_on') : t('buttons.autoplay_off'), autoplay ? ButtonStyle.Success : ButtonStyle.Secondary, emojis.streaming),
-            button(ID.queue, t('buttons.queue'), ButtonStyle.Secondary, emojis.hastag),
-            button(ID.lyrics, t('buttons.lyrics'), ButtonStyle.Secondary, emojis.info),
+            button(ID.autoplay, autoplay ? t('buttons.autoplay_on') : t('buttons.autoplay_off'), autoplay ? ButtonStyle.Success : ButtonStyle.Secondary, emojis.playing),
+            button(ID.queue, t('buttons.queue'), ButtonStyle.Secondary, emojis.catMusic || emojis.hastag),
+            button(ID.lyrics, t('buttons.lyrics'), ButtonStyle.Secondary, emojis.log || emojis.info),
         ),
         row(new StringSelectMenuBuilder()
             .setCustomId(ID.filter)
             .setPlaceholder(`${t('ui.filter_placeholder')}: ${filterLabel(t, filter)}`)
             .addOptions(
-                { label: t('ui.filter_none'), value: 'none', default: !filter, ...(emojis.dot ? { emoji: emojis.dot } : {}) },
-                ...FILTERS.map((name) => ({ label: FILTER_LABELS[name], value: name, default: filter === name, ...(emojis.streaming ? { emoji: emojis.streaming } : {}) })),
+                { label: t('ui.filter_none'), value: 'none', default: !filter, ...(emojis.settings ? { emoji: emojis.settings } : {}) },
+                ...FILTERS.map((name) => ({ label: FILTER_LABELS[name], value: name, default: filter === name, ...(emojis.playing ? { emoji: emojis.playing } : {}) })),
             )),
     );
 
@@ -213,16 +213,16 @@ function playerPanel(t, state) {
  */
 function endedPanel(t, { title, description, song } = {}) {
     const c = container();
-    const lines = [`### ${withEmoji(emojis.stop, title)}`];
+    const lines = [`### ${withEmoji(emojis.pause, title)}`];
     if (description) lines.push(description);
-    if (song) lines.push(`-# ${withEmoji(emojis.dot, link(song.name, song.url, 90))}`);
+    if (song) lines.push(`-# ${withEmoji(emojis.catMusic, link(song.name, song.url, 90))}`);
     c.addTextDisplayComponents(text(lines.join('\n')));
     return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
 
 function pager(prefix, page, pages, t) {
     return row(
-        button(`${prefix}${page - 1}`, t('ui.back'), ButtonStyle.Secondary, emojis.previous).setDisabled(page <= 0),
+        button(`${prefix}${page - 1}`, t('ui.back'), ButtonStyle.Secondary, emojis.arrowleft || emojis.previous).setDisabled(page <= 0),
         button(`${prefix}${page + 1}`, t('ui.next'), ButtonStyle.Secondary, emojis.arrowright).setDisabled(page >= pages - 1),
     );
 }
@@ -236,8 +236,8 @@ function queueView(t, { current, upcoming, page = 0 }) {
     const total = upcoming.reduce((sum, song) => sum + (song.duration || 0), current?.duration || 0);
     const c = container();
 
-    const header = [`### ${withEmoji(emojis.hastag, t('buttons.queue'))}`];
-    if (current) header.push(`${withEmoji(emojis.play, `${t('buttonhandler.now_playing')}: ${withEmoji(sourceEmoji(current), link(current.name, current.url, 80))}`)} · ${withEmoji(emojis.duration, current.isLive ? t('ui.live') : formatDuration(current.duration))}`);
+    const header = [`### ${withEmoji(emojis.catMusic || emojis.hastag, t('buttons.queue'))}`];
+    if (current) header.push(`${withEmoji(emojis.playing || emojis.play, `${t('buttonhandler.now_playing')}: ${withEmoji(sourceEmoji(current), link(current.name, current.url, 80))}`)} · ${withEmoji(emojis.duration, current.isLive ? t('ui.live') : formatDuration(current.duration))}`);
     c.addTextDisplayComponents(text(header.join('\n')));
 
     if (upcoming.length) {
@@ -245,12 +245,12 @@ function queueView(t, { current, upcoming, page = 0 }) {
         const lines = upcoming.slice(start, start + QUEUE_PAGE_SIZE).map((song, index) =>
             `\`${String(start + index + 1).padStart(2, ' ')}.\` ${withEmoji(sourceEmoji(song), link(song.name, song.url, 70))} · ${song.isLive ? t('ui.live') : formatDuration(song.duration)}`);
         c.addSeparatorComponents(separator());
-        c.addTextDisplayComponents(text(`**${withEmoji(emojis.wickarrow, t('buttonhandler.upcoming_songs', { count: upcoming.length }))}**\n${lines.join('\n')}`));
+        c.addTextDisplayComponents(text(`**${withEmoji(emojis.arrowright, t('buttonhandler.upcoming_songs', { count: upcoming.length }))}**\n${lines.join('\n')}`));
     } else {
-        c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.dot, t('commands.nowplaying.footer_no_songs'))}`));
+        c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.info, t('commands.nowplaying.footer_no_songs'))}`));
     }
 
-    c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.dot, t('buttonhandler.total_songs', { count: upcoming.length + (current ? 1 : 0) }))} · ${withEmoji(emojis.duration, formatDuration(total))} · ${t('ui.page', { page: safePage + 1, pages })}`));
+    c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.counter || emojis.dot, t('buttonhandler.total_songs', { count: upcoming.length + (current ? 1 : 0) }))} · ${withEmoji(emojis.duration, formatDuration(total))} · ${t('ui.page', { page: safePage + 1, pages })}`));
     if (pages > 1) c.addActionRowComponents(pager(ID.queuePage, safePage, pages, t));
     return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
 }
@@ -280,11 +280,11 @@ function lyricsView(t, { title, artist, lyrics, source, token, page = 0 }) {
     const safePage = Math.min(Math.max(0, page), pages.length - 1);
     const c = container();
     const subtitle = [escapeMarkdown(truncate(title, 80)), artist ? escapeMarkdown(truncate(artist, 60)) : null].filter(Boolean).join(' · ');
-    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.info, t('buttonhandler.lyrics_title'))}\n-# ${withEmoji(emojis.dot, subtitle)}`));
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.log || emojis.info, t('buttonhandler.lyrics_title'))}\n-# ${subtitle}`));
     c.addSeparatorComponents(separator());
     c.addTextDisplayComponents(text(escapeMarkdown(pages[safePage]).replace(/^([#-])/gm, '\\$1')));
     const footer = [source ? `${source}` : null, pages.length > 1 ? t('ui.page', { page: safePage + 1, pages: pages.length }) : null].filter(Boolean);
-    if (footer.length) c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.dot, footer.join(' · '))}`));
+    if (footer.length) c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.info, footer.join(' · '))}`));
     if (pages.length > 1 && token) c.addActionRowComponents(pager(`${ID.lyricsPage}${token}:`, safePage, pages.length, t));
     return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
 }
@@ -292,18 +292,21 @@ function lyricsView(t, { title, artist, lyrics, source, token, page = 0 }) {
 function searchView(t, { query, results, token }) {
     const c = container();
     const lines = results.map((song, index) =>
-        `\`${index + 1}.\` ${withEmoji(sourceEmoji(song), link(song.name, song.url, 70))}\n-# ${withEmoji(emojis.dot, [song.uploader?.name ? escapeMarkdown(truncate(song.uploader.name, 40)) : null, song.isLive ? t('ui.live') : formatDuration(song.duration)].filter(Boolean).join(' · '))}`);
-    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.youtube, t('commands.search.title', { query: escapeMarkdown(truncate(query, 80)) }))}\n${lines.join('\n')}`));
+        `\`${index + 1}.\` ${withEmoji(sourceEmoji(song), link(song.name, song.url, 70))}\n-# ${[song.uploader?.name ? escapeMarkdown(truncate(song.uploader.name, 40)) : null, song.isLive ? t('ui.live') : formatDuration(song.duration)].filter(Boolean).join(' · ')}`);
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.search || emojis.youtube, t('commands.search.title', { query: escapeMarkdown(truncate(query, 80)) }))}\n${lines.join('\n')}`));
     c.addSeparatorComponents(separator());
     c.addActionRowComponents(row(new StringSelectMenuBuilder()
         .setCustomId(`${ID.search}${token}`)
         .setPlaceholder(truncate(t('commands.search.select_description'), 150))
-        .addOptions(results.map((song, index) => ({
-            label: truncate(`${index + 1}. ${song.name}`, 100),
-            description: truncate([song.uploader?.name, song.isLive ? t('ui.live') : formatDuration(song.duration)].filter(Boolean).join(' · '), 100),
-            value: String(index),
-            ...(emojis.youtube ? { emoji: emojis.youtube } : {}),
-        })))));
+        .addOptions(results.map((song, index) => {
+            const optEmoji = sourceEmoji(song) || emojis.search;
+            return {
+                label: truncate(`${index + 1}. ${song.name}`, 100),
+                description: truncate([song.uploader?.name, song.isLive ? t('ui.live') : formatDuration(song.duration)].filter(Boolean).join(' · '), 100),
+                value: String(index),
+                ...(optEmoji ? { emoji: optEmoji } : {}),
+            };
+        }))));
     return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
 }
 
@@ -314,17 +317,17 @@ const CATEGORY_GROUPS = [
 ];
 
 const CATEGORY_META = {
-    playback: { label: 'Music Playback', emojiKey: 'play', group: 'Music & Audio', summary: 'Play, pause, skip, filters, volume & lyrics' },
-    queue: { label: 'Queue Controls', emojiKey: 'hastag', group: 'Music & Audio', summary: 'View queue, shuffle, move, jump & remove' },
-    favourites: { label: 'Liked Songs', emojiKey: 'like', group: 'Music & Audio', summary: 'Save, inspect & replay your favourite tracks' },
-    utility: { label: 'Utility & Info', emojiKey: 'info', group: 'Community & Fun', summary: 'Server, user, VC, snipe, banner & broadcast' },
-    fun: { label: 'Fun & Social', emojiKey: 'dance', group: 'Community & Fun', summary: 'Reactions, marry, adopt, ship, hack & posters' },
-    afk: { label: 'AFK System', emojiKey: 'idle', group: 'Community & Fun', summary: 'Global/server AFK status & missed ping log' },
-    image: { label: 'Image Studio', emojiKey: 'streaming', group: 'Community & Fun', summary: 'HD avatars, random memes & PNG filters' },
-    giveaway: { label: 'Giveaways', emojiKey: 'gwy', group: 'Community & Fun', summary: 'Start, pause, resume, end, reroll & delete' },
-    premium: { label: 'Premium', emojiKey: 'vip', group: 'Config & Access', summary: 'Keys, server slots, plans & claim management' },
-    settings: { label: 'Settings & Profile', emojiKey: 'manager', group: 'Config & Access', summary: 'Prefix, language, 24/7 & bot profile customization' },
-    owner: { label: 'Owner Controls', emojiKey: 'owner', group: 'Config & Access', summary: 'Bot-owner no-prefix access & user blacklist' },
+    playback: { label: 'Music Playback', emojiKey: 'catMusic', group: 'Music & Audio', summary: 'Play, pause, skip, filters, volume & lyrics' },
+    queue: { label: 'Queue Controls', emojiKey: 'shuffle', group: 'Music & Audio', summary: 'View queue, shuffle, move, jump & remove' },
+    favourites: { label: 'Liked Songs', emojiKey: 'add', group: 'Music & Audio', summary: 'Save, inspect & replay your favourite tracks' },
+    utility: { label: 'Utility & Info', emojiKey: 'catUtility', group: 'Community & Fun', summary: 'Server, user, VC, snipe, banner & broadcast' },
+    fun: { label: 'Fun & Social', emojiKey: 'catFun', group: 'Community & Fun', summary: 'Reactions, marry, adopt, ship, hack & posters' },
+    afk: { label: 'AFK System', emojiKey: 'hide', group: 'Community & Fun', summary: 'Global/server AFK status & missed ping log' },
+    image: { label: 'Image Studio', emojiKey: 'catImage', group: 'Community & Fun', summary: 'HD avatars, random memes & PNG filters' },
+    giveaway: { label: 'Giveaways', emojiKey: 'catEconomy', group: 'Community & Fun', summary: 'Start, pause, resume, end, reroll & delete' },
+    premium: { label: 'Premium', emojiKey: 'premium', group: 'Config & Access', summary: 'Keys, server slots, plans & claim management' },
+    settings: { label: 'Settings & Rules', emojiKey: 'settings', group: 'Config & Access', summary: 'Prefix, language, restrict, disable & bot profile' },
+    owner: { label: 'Owner Controls', emojiKey: 'catSecurity', group: 'Config & Access', summary: 'Bot-owner no-prefix access & user blacklist' },
 };
 
 function categoryMeta(category) {
@@ -354,7 +357,7 @@ function helpFooterRows(t, stats, inviteOverride) {
 
     const footerBlocks = [];
     if (stats) {
-        footerBlocks.push(text(`-# ${withEmoji(emojis.streaming, [
+        footerBlocks.push(text(`-# ${withEmoji(emojis.statsActivity || emojis.streaming, [
             t('commands.help.stats_servers', { count: stats.servers }),
             t('commands.help.stats_active', { count: stats.active }),
             t('commands.help.stats_uptime', { time: stats.uptime }),
@@ -378,14 +381,14 @@ function buildCategorySelect(commands, categories, activeCategory) {
             description: `Browse ${categories.length} modules (${commands.length} total commands)`,
             value: 'home',
             default: activeCategory === 'home',
-            ...(emojis.developer ? { emoji: emojis.developer } : {}),
+            ...(emojis.home || emojis.developer ? { emoji: emojis.home || emojis.developer } : {}),
         },
         {
             label: `All Commands (${commands.length})`,
             description: 'Browse every command in alphabetical pages',
             value: 'all',
             default: activeCategory === 'all',
-            ...(emojis.hastag ? { emoji: emojis.hastag } : {}),
+            ...(emojis.helpCommands || emojis.hastag ? { emoji: emojis.helpCommands || emojis.hastag } : {}),
         },
         ...categories.slice(0, 23).map((cat) => {
             const meta = categoryMeta(cat);
@@ -413,7 +416,7 @@ function formatCommandEntry(cmd) {
         ? ` · ${cmd.aliases.slice(0, 3).map((a) => `\`${a}\``).join(', ')}`
         : '';
     const desc = truncate(cmd.description || '', 78);
-    return `> ${withEmoji(emojis.wickarrow, `${tag}${aliasText}`)}\n> -# ${desc}`;
+    return `> ${withEmoji(emojis.arrowright, `${tag}${aliasText}`)}\n> -# ${desc}`;
 }
 
 function helpView(t, { commands, stats, prefix, category = null, page = 0, botAvatar = null, botName = 'Auralis', invite = null }) {
@@ -429,11 +432,11 @@ function helpView(t, { commands, stats, prefix, category = null, page = 0, botAv
     const p = prefix || config.bot.prefix || '.';
 
     if (activeCategory === 'home') {
-        const pingText = stats ? ` · **Ping:** \`${stats.ping}ms\`` : '';
+        const pingText = stats ? ` · ${withEmoji(emojis.statsActivity, `**Ping:** \`${stats.ping}ms\``)}` : '';
         headline(
             c,
-            `### ${withEmoji(emojis.developer, `${escapeMarkdown(truncate(botName, 40))} — Command Center`)}\n`
-            + `${withEmoji(emojis.dot, `**Prefix:** \`${p}\` · **Slash:** \`/\` · **Commands:** \`${commands.length}\`${pingText}`)}\n`
+            `### ${withEmoji(emojis.home || emojis.developer, `${escapeMarkdown(truncate(botName, 40))} — Command Center`)}\n`
+            + `${withEmoji(emojis.helpPrefix || emojis.dot, `**Prefix:** \`${p}\``)} · ${withEmoji(emojis.helpCommands || emojis.hastag, `**Commands:** \`${commands.length}\``)}${pingText}\n`
             + `-# Select a category from the menu below, or run \`${p}help <command>\` for detailed usage.`,
             botAvatar,
         );
@@ -450,7 +453,7 @@ function helpView(t, { commands, stats, prefix, category = null, page = 0, botAv
                 const icon = emojis[meta.emojiKey] || emojis.dot;
                 return `${withEmoji(icon, `**${meta.label}** \`[${list.length}]\``)}\n> ${preview}${extra}`;
             });
-            c.addTextDisplayComponents(text(`**${withEmoji(emojis.wickarrow, groupName)}**\n${lines.join('\n')}`));
+            c.addTextDisplayComponents(text(`**${withEmoji(emojis.helpModules || emojis.wickarrow, groupName)}**\n${lines.join('\n')}`));
         }
 
         const otherCats = categories.filter((cat) => !CATEGORY_GROUPS.includes(categoryMeta(cat).group));
@@ -472,7 +475,7 @@ function helpView(t, { commands, stats, prefix, category = null, page = 0, botAv
         const slice = filtered.slice(safePage * HELP_PAGE_SIZE, (safePage + 1) * HELP_PAGE_SIZE);
 
         const meta = categoryMeta(activeCategory);
-        const catEmoji = activeCategory === 'all' ? emojis.hastag : (emojis[meta.emojiKey] || emojis.developer);
+        const catEmoji = activeCategory === 'all' ? (emojis.helpCommands || emojis.hastag) : (emojis[meta.emojiKey] || emojis.developer);
         const title = activeCategory === 'all' ? t('commands.help.commands_title') : meta.label;
         const subtitle = activeCategory === 'all'
             ? `Prefix: \`${p}\` · Slash: \`/\` · Total: \`${filtered.length}\``
@@ -494,11 +497,11 @@ function helpView(t, { commands, stats, prefix, category = null, page = 0, botAv
 
         const navButtons = [];
         if (hasCategories) {
-            navButtons.push(button(`${ID.helpPage}home:0`, 'Overview', ButtonStyle.Secondary, emojis.developer));
+            navButtons.push(button(`${ID.helpPage}home:0`, 'Overview', ButtonStyle.Secondary, emojis.home || emojis.developer));
         }
         if (pages > 1) {
             navButtons.push(
-                button(`${ID.helpPage}${activeCategory}:${safePage - 1}`, t('ui.back'), ButtonStyle.Secondary, emojis.previous).setDisabled(safePage <= 0),
+                button(`${ID.helpPage}${activeCategory}:${safePage - 1}`, t('ui.back'), ButtonStyle.Secondary, emojis.arrowleft || emojis.previous).setDisabled(safePage <= 0),
                 button(`${ID.helpPage}${activeCategory}:${safePage + 1}`, t('ui.next'), ButtonStyle.Secondary, emojis.arrowright).setDisabled(safePage >= pages - 1),
             );
         }
@@ -535,32 +538,32 @@ function commandDetailView(t, { command, id, prefix = '.', botAvatar = null }) {
     const optionLines = (command.options || []).map((opt) => {
         if (opt.type === 1) {
             const subOpts = (opt.options || []).map((s) => (s.required ? `<${s.name}>` : `[${s.name}]`)).join(' ');
-            return `> ${withEmoji(emojis.wickarrow, `\`${p}${command.name} ${opt.name}${subOpts ? ` ${subOpts}` : ''}\``)} — ${opt.description}`;
+            return `> ${withEmoji(emojis.arrowright, `\`${p}${command.name} ${opt.name}${subOpts ? ` ${subOpts}` : ''}\``)} — ${opt.description}`;
         }
         return `> ${withEmoji(emojis.dot, `\`${opt.required ? `<${opt.name}>` : `[${opt.name}]`}\``)} — ${opt.description}`;
     });
 
     const details = [
-        `${withEmoji(emojis.arrowright, `**Slash:** ${mention}`)}`,
-        `${withEmoji(emojis.arrowright, `**Prefix:** \`${p}${command.name}\``)}`,
-        `${withEmoji(emojis.dot, `**Aliases:** ${aliases}`)}`,
+        `${withEmoji(emojis.helpCommands || emojis.arrowright, `**Slash:** ${mention}`)}`,
+        `${withEmoji(emojis.helpPrefix || emojis.arrowright, `**Prefix:** \`${p}${command.name}\``)}`,
+        `${withEmoji(emojis.info, `**Aliases:** ${aliases}`)}`,
     ];
     if (command.category === 'owner') {
-        details.push(`${withEmoji(emojis.owner, '**Access:** Bot Owner Only')}`);
+        details.push(`${withEmoji(emojis.claim || emojis.owner, '**Access:** Bot Owner Only')}`);
     } else if (command.defaultMemberPermissions) {
-        details.push(`${withEmoji(emojis.admin, '**Required Permission:** Elevated Staff Permission')}`);
+        details.push(`${withEmoji(emojis.catSecurity || emojis.admin, '**Required Permission:** Elevated Staff Permission')}`);
     }
 
     c.addTextDisplayComponents(text(details.join('\n')));
 
     if (optionLines.length) {
         c.addSeparatorComponents(separator());
-        c.addTextDisplayComponents(text(`**${withEmoji(emojis.hastag, 'Arguments & Subcommands')}**\n${optionLines.slice(0, 10).join('\n')}`));
+        c.addTextDisplayComponents(text(`**${withEmoji(emojis.settings || emojis.hastag, 'Arguments & Subcommands')}**\n${optionLines.slice(0, 10).join('\n')}`));
     }
 
     c.addActionRowComponents(row(
         button(`${ID.helpPage}${command.category || 'home'}:0`, `All ${meta.label}`, ButtonStyle.Primary, catEmoji),
-        button(`${ID.helpPage}home:0`, 'Overview', ButtonStyle.Secondary, emojis.developer),
+        button(`${ID.helpPage}home:0`, 'Overview', ButtonStyle.Secondary, emojis.home || emojis.developer),
     ));
 
     return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
@@ -571,7 +574,7 @@ function likedView(t, { songs, userId, page = 0 }) {
     const safePage = Math.min(Math.max(0, page), pages - 1);
     const c = container();
 
-    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.like, 'Liked Songs')}`));
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.add || emojis.like, 'Liked Songs')}`));
     if (songs.length) {
         const start = safePage * QUEUE_PAGE_SIZE;
         const lines = songs.slice(start, start + QUEUE_PAGE_SIZE).map((song, index) => {
@@ -585,7 +588,7 @@ function likedView(t, { songs, userId, page = 0 }) {
         c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.info, 'No liked songs yet.')}`));
     }
 
-    c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.dot, t('buttonhandler.total_songs', { count: songs.length }))} · ${t('ui.page', { page: safePage + 1, pages })}`));
+    c.addTextDisplayComponents(text(`-# ${withEmoji(emojis.counter || emojis.dot, t('buttonhandler.total_songs', { count: songs.length }))} · ${t('ui.page', { page: safePage + 1, pages })}`));
     if (pages > 1 && userId) c.addActionRowComponents(pager(`${ID.likedPage}${userId}:`, safePage, pages, t));
     return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
 }
@@ -593,11 +596,11 @@ function likedView(t, { songs, userId, page = 0 }) {
 function languageView(t, { languages, current }) {
     const c = container();
     const currentName = languages.find((lang) => lang.code === current)?.name || current;
-    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.info, t('commands.language.title'))}\n${withEmoji(emojis.dot, `${t('commands.language.current')}: **${currentName}**`)}`));
+    c.addTextDisplayComponents(text(`### ${withEmoji(emojis.settings || emojis.info, t('commands.language.title'))}\n${withEmoji(emojis.info, `${t('commands.language.current')}: **${currentName}**`)}`));
     c.addActionRowComponents(row(new StringSelectMenuBuilder()
         .setCustomId(ID.language)
         .setPlaceholder(truncate(t('commands.language.select'), 150))
-        .addOptions(languages.slice(0, 25).map((lang) => ({ label: lang.name, value: lang.code, default: lang.code === current, ...(emojis.dot ? { emoji: emojis.dot } : {}) })))));
+        .addOptions(languages.slice(0, 25).map((lang) => ({ label: lang.name, value: lang.code, default: lang.code === current, ...(emojis.settings ? { emoji: emojis.settings } : {}) })))));
     return { components: [c], flags: EPHEMERAL_V2, allowedMentions: { parse: [] } };
 }
 

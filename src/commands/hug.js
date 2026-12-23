@@ -9,7 +9,7 @@ module.exports = createReactionCommand({
     name: 'hug',
     aliases: ['cuddleup'],
     title: 'Hug',
-    emoji: emojis.like,
+    emoji: emojis.add,
     description: 'Give someone a warm hug',
     sources: [src('nekos.best', 'hug'), src('otakugifs', 'hug')],
     messages: {

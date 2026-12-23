@@ -30,7 +30,7 @@ async function removeLiked(source, { t, manager }, position) {
 
     const [removed] = songs.splice(index, 1);
     await stores.setLiked(user.id, songs);
-    return say(source, `Removed ${link(removed.title, removed.url, 70)} from your liked songs.`, { emoji: emojis.check });
+    return say(source, `Removed ${link(removed.title, removed.url, 70)} from your liked songs.`, { emoji: emojis.remove });
 }
 
 module.exports = {

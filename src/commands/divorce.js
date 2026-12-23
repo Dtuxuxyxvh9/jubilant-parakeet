@@ -16,7 +16,7 @@ async function runDivorce(source) {
     const partnerId = await stores.divorceUsers(actor.id);
     const c = views.container()
         .addTextDisplayComponents(views.text(
-            `### ${views.withEmoji(emojis.cross, 'Divorced')}\n<@${actor.id}> and <@${partnerId}> are no longer married.`,
+            `### ${views.withEmoji(emojis.remove, 'Divorced')}\n<@${actor.id}> and <@${partnerId}> are no longer married.`,
         ));
     return respond(source, { components: [c], flags: views.V2, allowedMentions: { users: [actor.id, partnerId], repliedUser: false } });
 }

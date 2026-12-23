@@ -53,23 +53,23 @@ async function runStats(source, { client }) {
     const c = views.container();
     views.headline(
         c,
-        `### ${views.withEmoji(emojis.streaming, `${client.user?.username || 'Auralis'} — System & Music Stats`)}\n`
-        + `${views.withEmoji(emojis.dot, `**Servers:** \`${totals.guilds.toLocaleString()}\` · **Users:** \`${totals.users.toLocaleString()}\` · **Shards:** \`${totals.shards}\``)}`,
+        `### ${views.withEmoji(emojis.statsOverview, `${client.user?.username || 'Auralis'} — System & Music Stats`)}\n`
+        + `${views.withEmoji(emojis.statsMembership, `**Servers:** \`${totals.guilds.toLocaleString()}\` · **Users:** \`${totals.users.toLocaleString()}\` · **Shards:** \`${totals.shards}\``)}`,
         client.user?.displayAvatarURL?.({ size: 256 }),
     );
     c.addSeparatorComponents(views.separator());
     c.addTextDisplayComponents(views.text(
-        `**${views.withEmoji(emojis.play, 'Music Engine')}**\n`
-        + `${views.withEmoji(emojis.dot, `Active Players: \`${totals.players}\` (\`${totals.playing}\` playing)`)}\n`
-        + `${views.withEmoji(emojis.dot, `Queued Tracks: \`${totals.queued}\``)}\n`
-        + `${views.withEmoji(emojis.dot, `Lavalink Nodes: \`${nodes.filter((n) => n.state === 1).length}/${nodes.length}\` online`)}`,
+        `**${views.withEmoji(emojis.catMusic, 'Music Engine')}**\n`
+        + `> Active Players: \`${totals.players}\` (\`${totals.playing}\` playing)\n`
+        + `> Queued Tracks: \`${totals.queued}\`\n`
+        + `> Lavalink Nodes: \`${nodes.filter((n) => n.state === 1).length}/${nodes.length}\` online`,
     ));
     c.addSeparatorComponents(views.separator());
     c.addTextDisplayComponents(views.text(
-        `**${views.withEmoji(emojis.developer, 'Runtime & Host')}**\n`
-        + `${views.withEmoji(emojis.dot, `Memory: \`${heapMb} MB\` heap / \`${rssMb} MB\` RSS`)}\n`
-        + `${views.withEmoji(emojis.dot, `CPU: \`${os.cpus().length} cores\` · Platform: \`${process.platform}\``)}\n`
-        + `${views.withEmoji(emojis.duration, `Uptime: \`${formatRelativeDuration(client.uptime || 0)}\` · Ping: \`${ping}ms\` · d.js \`v${djsVersion}\``)}`,
+        `**${views.withEmoji(emojis.statsActivity, 'Runtime & Host')}**\n`
+        + `> Memory: \`${heapMb} MB\` heap / \`${rssMb} MB\` RSS\n`
+        + `> CPU: \`${os.cpus().length} cores\` · Platform: \`${process.platform}\`\n`
+        + `${views.withEmoji(emojis.timer, `Uptime: \`${formatRelativeDuration(client.uptime || 0)}\` · Ping: \`${ping}ms\` · d.js \`v${djsVersion}\``)}`,
     ));
 
     return respond(source, { components: [c], flags: views.V2, allowedMentions: { parse: [] } });

@@ -93,7 +93,7 @@ function createReactionCommand(spec) {
             header: `### ${emojiTag}**${spec.title}**`,
             body: line,
             imageUrl,
-            footer: `${emojis.dot || ''} Requested by ${author.displayName || author.username}`,
+            footer: `Requested by ${author.displayName || author.username}`,
             allowedUsers: [author.id, target?.id],
         });
         return respond(source, payload);

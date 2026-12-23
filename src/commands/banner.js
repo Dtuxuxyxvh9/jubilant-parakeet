@@ -27,7 +27,7 @@ async function runBanner(source, ctx, args = []) {
         const bannerUrl = source.guild.bannerURL?.({ size: 4096, extension: 'png' });
         if (!bannerUrl) return say(source, 'This server does not have a banner set.', { emoji: emojis.info });
         const c = views.container();
-        c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.info, `${escapeMarkdown(truncate(source.guild.name, 70))} — Server Banner`)}`));
+        c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.catImage, `${escapeMarkdown(truncate(source.guild.name, 70))} — Server Banner`)}`));
         c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(bannerUrl)));
         const row = linkRow(bannerUrl);
         if (row) c.addActionRowComponents(row);
@@ -42,7 +42,7 @@ async function runBanner(source, ctx, args = []) {
     }
 
     const c = views.container();
-    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.info, `${escapeMarkdown(truncate(full.tag || full.username, 70))} — Banner`)}`));
+    c.addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.catImage, `${escapeMarkdown(truncate(full.tag || full.username, 70))} — Banner`)}`));
     c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(bannerUrl)));
     const row = linkRow(bannerUrl);
     if (row) c.addActionRowComponents(row);

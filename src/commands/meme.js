@@ -11,8 +11,8 @@ const { command } = require('./_shared');
 function buildMemePayload(meme, btnId, disabled = false) {
     const c = views.container();
     c.addTextDisplayComponents(views.text(
-        `### ${views.withEmoji(emojis.dance, escapeMarkdown(truncate(meme.title || 'Random Meme', 180)))}\n`
-        + `-# ${views.withEmoji(emojis.dot, `r/${escapeMarkdown(meme.subreddit || 'memes')}`)} · ${views.withEmoji(emojis.like, `${meme.ups ?? 0} upvotes`)}`,
+        `### ${views.withEmoji(emojis.catFun, escapeMarkdown(truncate(meme.title || 'Random Meme', 180)))}\n`
+        + `-# r/${escapeMarkdown(meme.subreddit || 'memes')} · ${views.withEmoji(emojis.confessUp, `${meme.ups ?? 0} upvotes`)}`,
     ));
     if (safeUrl(meme.url)) {
         c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(meme.url)));

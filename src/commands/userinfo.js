@@ -29,9 +29,9 @@ async function runUserInfo(source, args = []) {
     const c = views.container();
     views.headline(
         c,
-        `### ${views.withEmoji(fullUser.bot ? emojis.developer : emojis.info, escapeMarkdown(truncate(fullUser.tag || fullUser.username, 80)))}\n`
-        + `${views.withEmoji(emojis.dot, `**User:** <@${fullUser.id}> (\`${fullUser.id}\`)`)}\n`
-        + `${views.withEmoji(emojis.duration, `**Created:** ${formatTimestamp(fullUser.createdTimestamp, 'R')} (${formatTimestamp(fullUser.createdTimestamp, 'd')})`)}`,
+        `### ${views.withEmoji(fullUser.bot ? emojis.verified : emojis.catInfo, escapeMarkdown(truncate(fullUser.tag || fullUser.username, 80)))}\n`
+        + `**User:** <@${fullUser.id}> (\`${fullUser.id}\`)\n`
+        + `${views.withEmoji(emojis.birthday, `**Created:** ${formatTimestamp(fullUser.createdTimestamp, 'R')} (${formatTimestamp(fullUser.createdTimestamp, 'd')})`)}`,
         safeUrl(fullUser.displayAvatarURL?.({ size: 512 })),
     );
 
@@ -45,16 +45,16 @@ async function runUserInfo(source, args = []) {
         const perms = KEY_PERMS.filter(([bit]) => member.permissions?.has(bit)).map(([, name]) => name);
 
         const lines = [
-            `${views.withEmoji(emojis.wickarrow, `**Nickname:** ${member.nickname ? escapeMarkdown(member.nickname) : 'None'}`)}`,
-            `${views.withEmoji(emojis.dot, `**Joined Server:** ${member.joinedTimestamp ? `${formatTimestamp(member.joinedTimestamp, 'R')} (${formatTimestamp(member.joinedTimestamp, 'd')})` : 'Unknown'}`)}`,
-            `${views.withEmoji(emojis.dot, `**Highest Role:** ${member.roles.highest?.id === source.guild.id ? 'None' : `<@&${member.roles.highest.id}>`}`)}`,
-            `${views.withEmoji(emojis.dot, `**Roles [${roles.length}]:** ${roleList}${extra}`)}`,
+            `**Nickname:** ${member.nickname ? escapeMarkdown(member.nickname) : 'None'}`,
+            `${views.withEmoji(emojis.birthday, `**Joined Server:** ${member.joinedTimestamp ? `${formatTimestamp(member.joinedTimestamp, 'R')} (${formatTimestamp(member.joinedTimestamp, 'd')})` : 'Unknown'}`)}`,
+            `${views.withEmoji(emojis.catMod, `**Highest Role:** ${member.roles.highest?.id === source.guild.id ? 'None' : `<@&${member.roles.highest.id}>`}`)}`,
+            `> **Roles [${roles.length}]:** ${roleList}${extra}`,
         ];
         if (member.premiumSinceTimestamp) {
-            lines.push(`${views.withEmoji(emojis.vip, `**Boosting Since:** ${formatTimestamp(member.premiumSinceTimestamp, 'R')}`)}`);
+            lines.push(`${views.withEmoji(emojis.premium, `**Boosting Since:** ${formatTimestamp(member.premiumSinceTimestamp, 'R')}`)}`);
         }
         if (perms.length) {
-            lines.push(`${views.withEmoji(emojis.admin, `**Key Perms:** ${perms.join(', ')}`)}`);
+            lines.push(`${views.withEmoji(emojis.catSecurity, `**Key Perms:** ${perms.join(', ')}`)}`);
         }
         c.addTextDisplayComponents(views.text(lines.join('\n')));
     }

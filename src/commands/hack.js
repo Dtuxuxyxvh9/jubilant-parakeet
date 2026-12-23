@@ -11,7 +11,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function buildHackPayload(target, stageLines, done = false) {
     const title = done
-        ? `### ${views.withEmoji(emojis.check, `Hack Complete: ${escapeMarkdown(truncate(target.displayName || target.username, 50))}`)}`
+        ? `### ${views.withEmoji(emojis.verified, `Hack Complete: ${escapeMarkdown(truncate(target.displayName || target.username, 50))}`)}`
         : `### ${views.withEmoji(emojis.load, `Hacking ${escapeMarkdown(truncate(target.displayName || target.username, 50))}...`)}`;
     const c = views.container();
     c.addTextDisplayComponents(views.text(title));

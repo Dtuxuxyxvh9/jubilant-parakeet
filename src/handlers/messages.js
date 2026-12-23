@@ -76,11 +76,11 @@ async function onMessage(message) {
     if (isBareBotMention(message, client)) {
         const prefix = stores.guildPrefix(message.guild.id);
         const lines = [
-            views.withEmoji(emojis.check, `Hey <@${message.author.id}>! My prefix here is \`${prefix}\`.`),
-            views.withEmoji(emojis.info, `Run \`${prefix}help\` or \`/help\` to browse all commands.`),
+            views.withEmoji(emojis.verified, `Hey <@${message.author.id}>! My prefix here is \`${prefix}\`.`),
+            views.withEmoji(emojis.helpCommands, `Run \`${prefix}help\` or \`/help\` to browse all commands.`),
         ];
         if (stores.hasNoPrefix(message.author.id)) {
-            lines.push(views.withEmoji(emojis.vip, 'Your global **No-Prefix Access** is active.'));
+            lines.push(views.withEmoji(emojis.helpPrefix, 'Your global **No-Prefix Access** is active.'));
         }
         await message.reply({
             components: [views.container().addTextDisplayComponents(views.text(lines.join('\n')))],

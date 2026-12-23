@@ -22,7 +22,7 @@ function sendDisabledList(source, rules) {
     });
     const extra = entries.length > 20 ? `\n-# Showing first 20 of ${entries.length} disabled commands` : '';
     const c = views.container()
-        .addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.admin, `Disabled Commands [${entries.length}]`)}`))
+        .addTextDisplayComponents(views.text(`### ${views.withEmoji(emojis.catSecurity, `Disabled Commands [${entries.length}]`)}`))
         .addSeparatorComponents(views.separator())
         .addTextDisplayComponents(views.text(lines.join('\n') + extra));
     return respond(source, { components: [c], flags: views.V2, allowedMentions: { parse: [] } });
@@ -121,7 +121,7 @@ async function runDisable(source, ctx, args = []) {
             scopes.length
                 ? `Re-enabled \`/${cmdName}\` in <#${scope}> (still disabled in: ${scopes.map((id) => `<#${id}>`).join(', ')}).`
                 : `Re-enabled \`/${cmdName}\`${scope === '*' ? ' across the entire server' : ` in <#${scope}>`}.`,
-            { emoji: emojis.check },
+            { emoji: emojis.unlock || emojis.check },
         );
     }
 
@@ -134,7 +134,7 @@ async function runDisable(source, ctx, args = []) {
             changed
                 ? `Disabled \`/${cmdName}\` across **all channels** in this server.`
                 : `\`/${cmdName}\` is already disabled across this server.`,
-            { emoji: emojis.check },
+            { emoji: emojis.lock || emojis.check },
         );
     }
 
@@ -143,7 +143,7 @@ async function runDisable(source, ctx, args = []) {
         changed
             ? `Disabled \`/${cmdName}\` in <#${scope}>.`
             : `\`/${cmdName}\` is already disabled in <#${scope}>.`,
-        { emoji: emojis.check },
+        { emoji: emojis.lock || emojis.check },
     );
 }
 
